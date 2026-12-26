@@ -9,8 +9,12 @@ import { buildCatalog, catalogPage, extraAction, filterCatalog } from '../../src
 import type { CatalogAsset, ResolvedReference, ShotIssue } from '../../src/shared/types.ts';
 
 test('外文道具名不被截断成人物姓氏，云端复合场景保留空间与时段', () => {
-  assert.equal(parseAssetLabel('Vera Kestrel 测试舱登录控制台','item').baseName, 'Vera Kestrel 测试舱登录控制台');
-  assert.deepEqual(parseAssetLabel('周里正家·堂屋 · 日间','scene'), {baseName:'周里正家·堂屋',state:'日',sceneTags:[]});
+  assert.equal(parseAssetLabel('Vera Kestrel 测试舱登录控制台', 'item').baseName, 'Vera Kestrel 测试舱登录控制台');
+  assert.deepEqual(parseAssetLabel('周里正家·堂屋 · 日间', 'scene'), {
+    baseName: '周里正家·堂屋',
+    state: '日',
+    sceneTags: []
+  });
 });
 
 // Synthetic signatures only: the scanner recognizes media, it must not decode pixels.
@@ -34,29 +38,62 @@ async function workspace(t: TestContext) {
 
 function context(overrides: Partial<MatchContext> = {}): MatchContext {
   return {
-    sceneId: '1-2', shotId: '1-2.1', timeOfDay: '日', movementText: '', allActorsInShot: [],
-    manualBindings: {}, characterMemory: new Map(), colors: {}, ...overrides
+    sceneId: '1-2',
+    shotId: '1-2.1',
+    timeOfDay: '日',
+    movementText: '',
+    allActorsInShot: [],
+    manualBindings: {},
+    characterMemory: new Map(),
+    colors: {},
+    ...overrides
   };
 }
 
 test('all root categories coexist with legacy assets; only category roots and explicitly selected subtrees are read', async (t) => {
   const { root, put } = await workspace(t);
   const files = [
-    ['资产/角色/甲·蓝衣.png', 'character'], ['资产/场地/车站-夜.jpeg', 'scene'],
-    ['资产/生物/飞鸟.png', 'item'], ['资产/其他/背光.png', 'reference'], ['资产/静物.png', 'reference'],
-    ['人物图/丁.png', 'character'], ['角色图/乙.png', 'character'], ['场景图/大厅·晨.png', 'scene'],
-    ['物品图/笔.WEBP', 'item'], ['道具图/墨.JPG', 'item'], ['参考图/1-2.png', 'reference'],
-    ['CHARACTERS/Test.png', 'character'], ['Props/box.png', 'item']
+    ['资产/角色/甲·蓝衣.png', 'character'],
+    ['资产/场地/车站-夜.jpeg', 'scene'],
+    ['资产/生物/飞鸟.png', 'item'],
+    ['资产/其他/背光.png', 'reference'],
+    ['资产/静物.png', 'reference'],
+    ['人物图/丁.png', 'character'],
+    ['角色图/乙.png', 'character'],
+    ['场景图/大厅·晨.png', 'scene'],
+    ['物品图/笔.WEBP', 'item'],
+    ['道具图/墨.JPG', 'item'],
+    ['参考图/1-2.png', 'reference'],
+    ['CHARACTERS/Test.png', 'character'],
+    ['Props/box.png', 'item']
   ] as const;
   for (const [path] of files) await put(path, /\.jpe?g$/i.test(path) ? jpeg : /\.webp$/i.test(path) ? webp : png);
-  for (const path of ['工程.png', '匠序/角色图/丁.png', '输出/场景图/大厅.png', '其它/资产/图.png', '素材/子目录/角色/戊.png',
-    '资产/匠序/内部.png', '场景图/输出/内部.png', '参考图/成片与尾帧/内部.png', '人物图/剧本.txt.script/内部.png',
-    '资产/node_modules/内部.png', '资产/.cache/内部.png', '资产/.点.png', '资产/内部.docx']) await put(path);
+  for (const path of [
+    '工程.png',
+    '匠序/角色图/丁.png',
+    '输出/场景图/大厅.png',
+    '其它/资产/图.png',
+    '素材/子目录/角色/戊.png',
+    '资产/匠序/内部.png',
+    '场景图/输出/内部.png',
+    '参考图/成片与尾帧/内部.png',
+    '人物图/剧本.txt.script/内部.png',
+    '资产/node_modules/内部.png',
+    '资产/.cache/内部.png',
+    '资产/.点.png',
+    '资产/内部.docx'
+  ])
+    await put(path);
   const list = await scanLocalAssets(root);
   assert.equal(list.length, files.length);
   assert.deepEqual(new Map(list.map((a) => [a.refKey, a.kind])), new Map(files));
-  assert.ok(list.every((a) => a.refKey === a.localPath && a.source === 'local' && a.id === `local:${a.digest.slice(0, 16)}`));
-  assert.deepEqual((await scanLocalAssets(root, '素材/子目录')).map((a) => a.refKey), ['素材/子目录/角色/戊.png']);
+  assert.ok(
+    list.every((a) => a.refKey === a.localPath && a.source === 'local' && a.id === `local:${a.digest.slice(0, 16)}`)
+  );
+  assert.deepEqual(
+    (await scanLocalAssets(root, '素材/子目录')).map((a) => a.refKey),
+    ['素材/子目录/角色/戊.png']
+  );
   for (const bad of ['', '.', '..', '../', '资产/../输出', '匠序', '输出', '/资产', 'C:\\资产']) {
     assert.deepEqual(await scanLocalAssets(root, bad), []);
   }
@@ -102,7 +139,10 @@ test('magic, extension and 25 MiB cap are checked; multi-chunk digest covers the
   const payload = Buffer.concat([png, Buffer.alloc(2 * 64 * 1024 + 3, 127)]);
   await put('资产/完整.PNG', payload);
   const list = await scanLocalAssets(root);
-  assert.deepEqual(list.map((a) => [a.refKey, a.digest]), [['资产/完整.PNG', digest(payload)]]);
+  assert.deepEqual(
+    list.map((a) => [a.refKey, a.digest]),
+    [['资产/完整.PNG', digest(payload)]]
+  );
 });
 
 test('hard links, category junctions, nested redirects and directory cycles are excluded', async (t) => {
@@ -118,7 +158,10 @@ test('hard links, category junctions, nested redirects and directory cycles are 
   await symlink(root, join(root, '资产', '循环'), type);
   await symlink(join(root, '资产'), join(root, '人物图'), type);
   if (process.platform !== 'win32') await symlink(join(outside, '外部.png'), join(root, '资产', '别名.png'));
-  assert.deepEqual((await scanLocalAssets(root)).map((a) => a.refKey), ['资产/人物/本人.png']);
+  assert.deepEqual(
+    (await scanLocalAssets(root)).map((a) => a.refKey),
+    ['资产/人物/本人.png']
+  );
   assert.deepEqual(await scanLocalAssets(root, '角色图'), []);
 });
 
@@ -142,39 +185,91 @@ test('identical image aliases count once at each evidence level; every manual pa
   const noTag = context({ sceneId: '2-4', shotId: '2-4' });
   assert.equal(matchAssetSlot('character', '甲', copies, noTag).reference.refKey, '资产/人物/甲.png');
   const different = { ...copies[0]!, refKey: 'different', digest: 'different', state: '黑衣' };
-  assert.equal(matchAssetSlot('character', '甲', [...copies, different], context({ ...noTag, characterMemory: new Map() })).issue, undefined);
+  assert.equal(
+    matchAssetSlot('character', '甲', [...copies, different], context({ ...noTag, characterMemory: new Map() })).issue,
+    undefined
+  );
   const white = copies.find((a) => a.state === '白衣')!;
   const pool = [different, white, { ...white, refKey: 'copy' }];
-  assert.equal(matchAssetSlot('character', '甲', pool, context({ movementText: '甲换上白衣。' })).reference.refKey, white.refKey);
+  assert.equal(
+    matchAssetSlot('character', '甲', pool, context({ movementText: '甲换上白衣。' })).reference.refKey,
+    white.refKey
+  );
   const ambiguous = matchAssetSlot('character', '甲', pool, context());
   assert.equal(ambiguous.issue?.code, 'AMBIGUOUS_ASSET');
   assert.match(ambiguous.issue!.message, /2 张/);
   assert.equal(ambiguous.reference.choices.length, 3);
-  assert.equal(matchAssetSlot('character', '甲', [white, { ...white, kind: 'reference', refKey: 'ref' }], context()).issue?.code, 'AMBIGUOUS_ASSET');
+  assert.equal(
+    matchAssetSlot('character', '甲', [white, { ...white, kind: 'reference', refKey: 'ref' }], context()).issue?.code,
+    'AMBIGUOUS_ASSET'
+  );
 });
 
 const image: CatalogAsset = {
-  id: 'a', source: 'local', kind: 'character', label: 'Ａlex', baseName: 'Alex', state: '白衣', sceneTags: ['3-5'],
-  digest: 'local-digest', refKey: '人物图/Alex/白衣.png', localPath: '人物图/Alex/白衣.png'
+  id: 'a',
+  source: 'local',
+  kind: 'character',
+  label: 'Ａlex',
+  baseName: 'Alex',
+  state: '白衣',
+  sceneTags: ['3-5'],
+  digest: 'local-digest',
+  refKey: '人物图/Alex/白衣.png',
+  localPath: '人物图/Alex/白衣.png'
 };
-const other: CatalogAsset = { ...image, id: 'b', label: 'Box', baseName: 'Box', state: '', sceneTags: [], kind: 'item',
-  source: 'cloud', url: 'https://example.invalid/b.png', localPath: undefined, refKey: '项目/物品/Box #b', digest: 'b' };
-const ref = (patch: Partial<ResolvedReference> = {}): ResolvedReference => ({ ...image, name: 'Alex', slotKey: '人物·Alex',
-  confidence: 'manual', choices: [other.refKey], locked: false, ...patch });
-const issue = (code: ShotIssue['code'], slotKey?: string): ShotIssue => ({ code, severity: 'warning', message: 'test', slotKey });
+const other: CatalogAsset = {
+  ...image,
+  id: 'b',
+  label: 'Box',
+  baseName: 'Box',
+  state: '',
+  sceneTags: [],
+  kind: 'item',
+  source: 'cloud',
+  url: 'https://example.invalid/b.png',
+  localPath: undefined,
+  refKey: '项目/物品/Box #b',
+  digest: 'b'
+};
+const ref = (patch: Partial<ResolvedReference> = {}): ResolvedReference => ({
+  ...image,
+  name: 'Alex',
+  slotKey: '人物·Alex',
+  confidence: 'manual',
+  choices: [other.refKey],
+  locked: false,
+  ...patch
+});
+const issue = (code: ShotIssue['code'], slotKey?: string): ShotIssue => ({
+  code,
+  severity: 'warning',
+  message: 'test',
+  slotKey
+});
 
 test('usage indexes by refKey, never by choices, digest or generated images; filters compose and paging clamps', () => {
   const alias = { ...image, refKey: '人物图/副本.png', localPath: '人物图/副本.png' };
-  const index = buildCatalog({ assetsCatalog: [image, other, alias, image], shots: [
-    { references: [ref({ kind: 'tail_frame' }), ref({ kind: 'blocking_plate' })], issues: [] },
-    { references: [ref(), ref({ extra: true })], issues: [] },
-    { references: [ref()], issues: [] }
-  ] });
+  const index = buildCatalog({
+    assetsCatalog: [image, other, alias, image],
+    shots: [
+      { references: [ref({ kind: 'tail_frame' }), ref({ kind: 'blocking_plate' })], issues: [] },
+      { references: [ref(), ref({ extra: true })], issues: [] },
+      { references: [ref()], issues: [] }
+    ]
+  });
   assert.equal(index.entries.length, 3);
   assert.equal(index.used, 1);
   assert.deepEqual(index.entries[0]!.shotIndices, [1, 2]);
-  assert.deepEqual(filterCatalog(index.entries, { usage: 'unused' }).map((x) => x.asset), [other, alias]);
-  assert.deepEqual(filterCatalog(index.entries, { query: 'aLeX 白衣 3-5', kind: 'character', source: 'local', usage: 'used' }).map((x) => x.asset), [image]);
+  assert.deepEqual(
+    filterCatalog(index.entries, { usage: 'unused' }).map((x) => x.asset),
+    [other, alias]
+  );
+  assert.deepEqual(
+    filterCatalog(index.entries, { query: 'aLeX 白衣 3-5', kind: 'character', source: 'local', usage: 'used' }).map(
+      (x) => x.asset
+    ),
+    [image]
+  );
   assert.equal(filterCatalog(index.entries, { query: '人物图\\Alex' }).length, 1);
   assert.equal(filterCatalog(index.entries, { source: 'cloud', kind: 'character' }).length, 0);
   assert.equal(filterCatalog(index.entries, { usage: 'current' }, 0).length, 0);
@@ -186,16 +281,35 @@ test('usage indexes by refKey, never by choices, digest or generated images; fil
 
 test('strict, skipped, ambiguous and stale extra issues retain original shot indices without double counting', () => {
   const missing = ref({ confidence: 'missing', refKey: '' });
-  const index = buildCatalog({ assetsCatalog: [image], shots: [
-    { references: [missing], issues: [{ ...issue('MISSING_ASSET', missing.slotKey), severity: 'error' }] },
-    { references: [], issues: [issue('AMBIGUOUS_ASSET', '人物·乙'), issue('MISSING_ASSET', '场景·街道')] },
-    { references: [ref({ confidence: 'ambiguous' })], issues: [issue('DUPLICATE_ASSET')] },
-    { references: [ref({ extra: true, refKey: 'stale', confidence: 'missing' })], issues: [issue('EXTRA_ASSET_INVALID')] },
-    { references: [ref({ kind: 'blocking_plate', confidence: 'missing' })], issues: [issue('EXTRA_ASSET_INVALID'), issue('WAITING_TAIL_FRAME')] }
-  ] });
+  const index = buildCatalog({
+    assetsCatalog: [image],
+    shots: [
+      { references: [missing], issues: [{ ...issue('MISSING_ASSET', missing.slotKey), severity: 'error' }] },
+      { references: [], issues: [issue('AMBIGUOUS_ASSET', '人物·乙'), issue('MISSING_ASSET', '场景·街道')] },
+      { references: [ref({ confidence: 'ambiguous' })], issues: [issue('DUPLICATE_ASSET')] },
+      {
+        references: [ref({ extra: true, refKey: 'stale', confidence: 'missing' })],
+        issues: [issue('EXTRA_ASSET_INVALID')]
+      },
+      {
+        references: [ref({ kind: 'blocking_plate', confidence: 'missing' })],
+        issues: [issue('EXTRA_ASSET_INVALID'), issue('WAITING_TAIL_FRAME')]
+      }
+    ]
+  });
   assert.equal(index.used, 0);
-  assert.deepEqual(index.missing.map((p) => [p.shotIndex, p.warning, p.extraKey]), [[0, false, undefined], [1, true, undefined], [3, false, 'stale']]);
-  assert.deepEqual(index.conflicts.map((p) => p.shotIndex), [1, 2, 2]);
+  assert.deepEqual(
+    index.missing.map((p) => [p.shotIndex, p.warning, p.extraKey]),
+    [
+      [0, false, undefined],
+      [1, true, undefined],
+      [3, false, 'stale']
+    ]
+  );
+  assert.deepEqual(
+    index.conflicts.map((p) => p.shotIndex),
+    [1, 2, 2]
+  );
 });
 
 test('extra actions prevent duplicate image attachments while allowing only exact extra removal', () => {

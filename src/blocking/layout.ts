@@ -77,18 +77,21 @@ export function arrangeFormation(
     actors.length > 0 &&
     !anchors.length &&
     !(shot.continueFrom && previous?.anchors?.length) &&
-    actors.every((p) =>
-      p.x === undefined && p.y === undefined && p.z === undefined &&
-      p.at === undefined && p.side === undefined && p.support === undefined
+    actors.every(
+      (p) =>
+        p.x === undefined &&
+        p.y === undefined &&
+        p.z === undefined &&
+        p.at === undefined &&
+        p.side === undefined &&
+        p.support === undefined
     )
   ) {
     // Only propose new floor marks. Continuity and collision checks below still take precedence.
     const focus = byName.get(shot.focus ?? lead) ?? byName.get(lead) ?? actors[0]!;
     const others = actors.filter((p) => p !== focus);
     autoFocus = focus;
-    autoPartner = others.find((p) => p.face === focus.name)
-      ?? others.find((p) => p.name === lead)
-      ?? others[0];
+    autoPartner = others.find((p) => p.face === focus.name) ?? others.find((p) => p.name === lead) ?? others[0];
     placeAroundFocus(focus, others);
   } else if (style !== '固定' && actors.length > 0) {
     const focusName = shot.focus ?? (byName.has(lead) ? lead : actors[0]!.name);
@@ -170,10 +173,7 @@ export function arrangeFormation(
   for (let i = 0; i < actors.length; i++) {
     const raw = rawShot.actors[i];
     const p = actors[i]!;
-    if (
-      (raw && raw.x !== undefined) ||
-      (shot.continueFrom && locked.has(p.name) && !p.move)
-    ) {
+    if ((raw && raw.x !== undefined) || (shot.continueFrom && locked.has(p.name) && !p.move)) {
       fixed.push(p);
     }
   }
@@ -183,9 +183,7 @@ export function arrangeFormation(
     const baseX = p.x ?? 0;
     const baseY = p.y ?? 0;
     for (let step = 0; step < 32; step++) {
-      const clear = fixed.every(
-        (q) => Math.hypot((p.x ?? 0) - (q.x ?? 0), (p.y ?? 0) - (q.y ?? 0)) > 0.83
-      );
+      const clear = fixed.every((q) => Math.hypot((p.x ?? 0) - (q.x ?? 0), (p.y ?? 0) - (q.y ?? 0)) > 0.83);
       if (clear) break;
       p.x = Number((baseX + (baseX >= 0 ? 1 : -1) * 0.87 * (step + 1)).toFixed(2));
       p.y = baseY;

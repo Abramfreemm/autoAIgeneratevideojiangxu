@@ -4,11 +4,21 @@ export const DEFAULT_BATCH_LIMIT = 3;
 export const MAX_BATCH_LIMIT = 50;
 
 /** The only durable state. Running, checkboxes, receipts and plan contents are deliberately transient. */
-export interface QueueSettings { ids: string[]; limit: number }
+export interface QueueSettings {
+  ids: string[];
+  limit: number;
+}
 
 /** Synchronous, browser-safe FNV-1a namespace, not an authentication token. Revisions share one queue. */
-export function queueStorageKey(plan: Pick<ProjectPlan, 'workspaceRoot' | 'ownerScope' | 'selectedProject' | 'scriptName'>): string {
-  const scope = JSON.stringify([plan.workspaceRoot, plan.ownerScope, plan.selectedProject?.id ?? null, plan.scriptName]);
+export function queueStorageKey(
+  plan: Pick<ProjectPlan, 'workspaceRoot' | 'ownerScope' | 'selectedProject' | 'scriptName'>
+): string {
+  const scope = JSON.stringify([
+    plan.workspaceRoot,
+    plan.ownerScope,
+    plan.selectedProject?.id ?? null,
+    plan.scriptName
+  ]);
   let hash = 0xcbf29ce484222325n;
   for (const byte of new TextEncoder().encode(scope)) {
     hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
@@ -18,20 +28,23 @@ export function queueStorageKey(plan: Pick<ProjectPlan, 'workspaceRoot' | 'owner
 
 // Pre-1.3 keys used an abbreviated spelling (the missing letter was the third).
 // Read that exact same-scope key only when the current one is absent. Never import running state.
-export function storedQueue(storage: Pick<Storage,'getItem'>, key: string): QueueSettings {
+export function storedQueue(storage: Pick<Storage, 'getItem'>, key: string): QueueSettings {
   const current = storage.getItem(key);
   if (current !== null || !/^jiangxu:production:v1:[a-f0-9]{16}$/.test(key)) return readQueue(current);
-  return readQueue(storage.getItem(key.slice(0,2) + key.slice(3)));
+  return readQueue(storage.getItem(key.slice(0, 2) + key.slice(3)));
 }
 
 function batchLimit(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value)
-    ? Math.max(1, Math.min(MAX_BATCH_LIMIT, Math.floor(value))) : DEFAULT_BATCH_LIMIT;
+    ? Math.max(1, Math.min(MAX_BATCH_LIMIT, Math.floor(value)))
+    : DEFAULT_BATCH_LIMIT;
 }
 
 function settings(ids: unknown, limit: unknown): QueueSettings {
   // Only compact shot identifiers, never paths, prompts, or arbitrary objects from browser storage.
-  const valid = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string' && /^[\w-][\w.-]{0,79}$/.test(id)) : [];
+  const valid = Array.isArray(ids)
+    ? ids.filter((id): id is string => typeof id === 'string' && /^[\w-][\w.-]{0,79}$/.test(id))
+    : [];
   return { ids: [...new Set(valid)], limit: batchLimit(limit) };
 }
 
@@ -61,13 +74,17 @@ export function editQueue(queue: QueueSettings, change: QueueChange): QueueSetti
       const added = change.shots.filter((s) => !change.checked || change.checked.has(s.id));
       return settings([...queue.ids, ...added.map((s) => s.id)], queue.limit);
     }
-    case 'remove': return { ...queue, ids: queue.ids.filter((id) => !change.ids.has(id)) };
-    case 'clear': return { ...queue, ids: [] };
-    case 'limit': return { ...queue, limit: batchLimit(change.limit) };
+    case 'remove':
+      return { ...queue, ids: queue.ids.filter((id) => !change.ids.has(id)) };
+    case 'clear':
+      return { ...queue, ids: [] };
+    case 'limit':
+      return { ...queue, limit: batchLimit(change.limit) };
   }
 }
 
-export type QueueStatus = 'ready' | 'done' | 'running' | 'failed' | 'unknown' | 'error' | 'model' | 'previous' | 'tail' | 'outside';
+export type QueueStatus =
+  'ready' | 'done' | 'running' | 'failed' | 'unknown' | 'error' | 'model' | 'previous' | 'tail' | 'outside';
 export interface QueueRow {
   id: string;
   status: QueueStatus;
@@ -109,16 +126,18 @@ export function planQueue(plan: ProjectPlan, jobs: readonly VideoJobRecord[], qu
   function blocker(shot: ShotPlan): QueueStatus | undefined {
     if (shot.issues.some((i) => i.code === 'TAIL_FRAME_MODIFIED' || i.code === 'WAITING_TAIL_FRAME')) return 'tail';
     if (!shot.modelCode.trim()) return 'model';
-    if (!shot.lineage || shot.issues.some((i) => i.severity === 'error'||i.code==='EDIT_NEEDS_REVIEW')) return 'error';
+    if (!shot.lineage || shot.issues.some((i) => i.severity === 'error' || i.code === 'EDIT_NEEDS_REVIEW'))
+      return 'error';
     if (plan.mode === 'workbench' && shot.previousShotId) {
       // The predecessor need not be queued. A matching success alone does not create a usable tail.
       const previous = table.get(shot.previousShotId);
       const tasks = successes.get(shot.previousShotId);
       if (!previous || previous.lineage !== shot.previousLineage || !tasks || unconfirmed(previous)) return 'previous';
       const tail = shot.references.find((ref) => ref.kind === 'tail_frame');
-      if (!tail?.digest || !(tail.url || tail.localPath) || (tail.sourceTaskId && !tasks.has(tail.sourceTaskId))) return 'tail';
+      if (!tail?.digest || !(tail.url || tail.localPath) || (tail.sourceTaskId && !tasks.has(tail.sourceTaskId)))
+        return 'tail';
     }
-    if (shot.references.some((ref) => ref.url ? !ref.digest : !ref.localPath)) return 'error';
+    if (shot.references.some((ref) => (ref.url ? !ref.digest : !ref.localPath))) return 'error';
   }
 
   const remaining = new Set(queue.ids);
@@ -129,10 +148,22 @@ export function planQueue(plan: ProjectPlan, jobs: readonly VideoJobRecord[], qu
   for (const shot of plan.shots) {
     if (!remaining.delete(shot.id)) continue;
     const blocked = blocker(shot);
-    const status = unconfirmed(shot) ? 'unknown' : successes.has(shot.id) ? 'done' : running.has(shot.id) ? 'running'
-      : failed.has(shot.id) ? 'failed' : blocked ?? 'ready';
-    rows.push({ id: shot.id, status, previous: shot.previousShotId, canRetry: status === 'failed' && !blocked,
-      issue: shot.issues.find((i) => i.severity === 'error')?.message });
+    const status = unconfirmed(shot)
+      ? 'unknown'
+      : successes.has(shot.id)
+        ? 'done'
+        : running.has(shot.id)
+          ? 'running'
+          : failed.has(shot.id)
+            ? 'failed'
+            : (blocked ?? 'ready');
+    rows.push({
+      id: shot.id,
+      status,
+      previous: shot.previousShotId,
+      canRetry: status === 'failed' && !blocked,
+      issue: shot.issues.find((i) => i.severity === 'error')?.message
+    });
     if (status === 'ready' && next.length < limit) next.push(shot.id);
     if (status === 'ready' || status === 'done' || status === 'running') counts[status]++;
     else if (status === 'tail' || status === 'previous') counts.waiting++;
@@ -144,12 +175,20 @@ export function planQueue(plan: ProjectPlan, jobs: readonly VideoJobRecord[], qu
   return { revision: plan.revision, rows, counts, next };
 }
 
-export interface QueueRun { revision: string; expected: ReadonlySet<string> }
+export interface QueueRun {
+  revision: string;
+  expected: ReadonlySet<string>;
+}
 
 /** A selection may disappear because the panel reconciled new receipts, or because the user edited it.
  * Only the former permits advancing. Never top up a partial selection or retry a failed shot. */
-export function queueStep(run: QueueRun | null, report: ReturnType<typeof planQueue>, checked: ReadonlySet<string>,
-  disabled: boolean, visible: boolean): 'wait' | 'version' | 'manual' | 'complete' | 'select' {
+export function queueStep(
+  run: QueueRun | null,
+  report: ReturnType<typeof planQueue>,
+  checked: ReadonlySet<string>,
+  disabled: boolean,
+  visible: boolean
+): 'wait' | 'version' | 'manual' | 'complete' | 'select' {
   if (!run) return 'wait';
   if (run.revision !== report.revision) return 'version';
   if (disabled || !visible) return 'wait';

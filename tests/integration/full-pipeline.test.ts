@@ -23,9 +23,7 @@ test('end-to-end workbench pipeline: plan -> quote -> submit -> sync with fake L
   const workspace = await mkdtemp(join(tmpdir(), 'jiangxu-ws-'));
   const dataDir = await mkdtemp(join(tmpdir(), 'jiangxu-data-'));
   try {
-    const modelsSnapshot = JSON.parse(
-      await readFile(resolve(here, '../fixtures/models-live-snapshot.json'), 'utf8')
-    );
+    const modelsSnapshot = JSON.parse(await readFile(resolve(here, '../fixtures/models-live-snapshot.json'), 'utf8'));
 
     await writeFile(
       join(workspace, '剧本.txt'),
@@ -73,7 +71,11 @@ test('end-to-end workbench pipeline: plan -> quote -> submit -> sync with fake L
           data: {
             list: [
               {
-                id: 9777, name: '另一项目', workflow: 1, type: 1, style_type: 2
+                id: 9777,
+                name: '另一项目',
+                workflow: 1,
+                type: 1,
+                style_type: 2
               },
               {
                 id: 9594,
@@ -259,32 +261,75 @@ test('end-to-end workbench pipeline: plan -> quote -> submit -> sync with fake L
     assert.equal(shot.issues.length, 0, `Unexpected issues: ${JSON.stringify(shot.issues)}`);
     assert.equal(shot.modelCode, 'happywan-mv');
 
-    await assert.rejects(service.selectProject('sess-1',{projectId:9777}), /读取最新稿并确认/);
-    await assert.rejects(service.selectProject('sess-1',{projectId:9777,replaceRevision:'stale'}), /读取最新稿并确认/);
-    assert.equal((await service.getView('sess-1')).plan?.revision,plan.revision);
+    await assert.rejects(service.selectProject('sess-1', { projectId: 9777 }), /读取最新稿并确认/);
+    await assert.rejects(
+      service.selectProject('sess-1', { projectId: 9777, replaceRevision: 'stale' }),
+      /读取最新稿并确认/
+    );
+    assert.equal((await service.getView('sess-1')).plan?.revision, plan.revision);
     // The project shelf exposes only summaries for the active account, never the full script or image URLs.
     const shelf = (await service.getView('sess-1', dataDir)).recent;
     assert.deepEqual(shelf, [{ path: workspace, projectId: 9594, script: '剧本.txt', shots: 1 }]);
     assert.deepEqual((await service.getView('sess-1', workspace)).recent, []);
     // Restored workspace must be reviewed even if the user edits text or a new session opens.
-    await writeFile(join(dataDir, 'recovered.v1.json'), JSON.stringify({version:1,items:[{path:workspace, projectId:9594,
-      name:'测试短剧',ownerScope:plan.ownerScope,restoredRevision:'original-revision'}]}));
-    const audit = await service.inspectAssets('sess-1',{online:true});
-    assert.equal(audit.local.item,1); assert.equal(audit.cloud.character,2); assert.equal(audit.staleCloudCount,0);
-    assert.equal((await service.queuePreview('sess-1',{})).next.length,0);
+    await writeFile(
+      join(dataDir, 'recovered.v1.json'),
+      JSON.stringify({
+        version: 1,
+        items: [
+          {
+            path: workspace,
+            projectId: 9594,
+            name: '测试短剧',
+            ownerScope: plan.ownerScope,
+            restoredRevision: 'original-revision'
+          }
+        ]
+      })
+    );
+    const audit = await service.inspectAssets('sess-1', { online: true });
+    assert.equal(audit.local.item, 1);
+    assert.equal(audit.cloud.character, 2);
+    assert.equal(audit.staleCloudCount, 0);
+    assert.equal((await service.queuePreview('sess-1', {})).next.length, 0);
     const tools = new Map<string, Parameters<ToolRegistrationHost['tools']['register']>[0]>();
-    registerStudioTools({tools:{register: def => { tools.set(def.name,def); }}}, service);
-    const queueResult = await tools.get('jiangxu_queue')!.execute({}, {agent:{session:{header:{id:'sess-1'}}}});
-    assert.deepEqual(queueResult, JSON.parse(JSON.stringify(queueResult)), 'DSH expects lossless JSON including optional queue fields');
-    await assert.rejects(service.refreshAssets('sess-1',{revision:plan.revision}), /明确确认/);
-    await assert.rejects(service.quoteBatch('sess-1',{revision:plan.revision,shotIds:[shot.id],projectId:9594}),/迁移|历史图库/);
-    await assert.rejects(service.uploadAssetFolder('sess-1',{folderPath:'资产', projectId:777}), /绑定项目不同/);
-    const proposed = await service.refreshAssets('sess-1',{revision:plan.revision,previewOnly:true});
-    assert.equal((await service.getView('sess-1')).plan?.revision,plan.revision);
-    await assert.rejects(service.refreshAssets('sess-1',{revision:plan.revision,acknowledgeRestore:true}),/预览/);
-    const refreshed = await service.refreshAssets('sess-1',{revision:plan.revision,acknowledgeRestore:true,expectedProposal:proposed.plan!.revision});
-    assert.equal(refreshed.plan?.shots[0]?.lineage,shot.lineage);
-    assert.equal((await service.queuePreview('sess-1',{})).next[0],shot.id);
+    registerStudioTools(
+      {
+        tools: {
+          register: (def) => {
+            tools.set(def.name, def);
+          }
+        }
+      },
+      service
+    );
+    const queueResult = await tools
+      .get('jiangxu_queue')!
+      .execute({}, { agent: { session: { header: { id: 'sess-1' } } } });
+    assert.deepEqual(
+      queueResult,
+      JSON.parse(JSON.stringify(queueResult)),
+      'DSH expects lossless JSON including optional queue fields'
+    );
+    await assert.rejects(service.refreshAssets('sess-1', { revision: plan.revision }), /明确确认/);
+    await assert.rejects(
+      service.quoteBatch('sess-1', { revision: plan.revision, shotIds: [shot.id], projectId: 9594 }),
+      /迁移|历史图库/
+    );
+    await assert.rejects(service.uploadAssetFolder('sess-1', { folderPath: '资产', projectId: 777 }), /绑定项目不同/);
+    const proposed = await service.refreshAssets('sess-1', { revision: plan.revision, previewOnly: true });
+    assert.equal((await service.getView('sess-1')).plan?.revision, plan.revision);
+    await assert.rejects(
+      service.refreshAssets('sess-1', { revision: plan.revision, acknowledgeRestore: true }),
+      /预览/
+    );
+    const refreshed = await service.refreshAssets('sess-1', {
+      revision: plan.revision,
+      acknowledgeRestore: true,
+      expectedProposal: proposed.plan!.revision
+    });
+    assert.equal(refreshed.plan?.shots[0]?.lineage, shot.lineage);
+    assert.equal((await service.queuePreview('sess-1', {})).next[0], shot.id);
     const liveRevision = refreshed.plan!.revision;
     const quote = await service.quoteBatch('sess-1', {
       revision: liveRevision,
@@ -293,7 +338,10 @@ test('end-to-end workbench pipeline: plan -> quote -> submit -> sync with fake L
     });
     assert.equal(quote.items.length, 1);
     assert.equal(quote.totalPoints, 72);
-    await assert.rejects(service.quoteBatch('sess-1', {revision:plan.revision,shotIds:[shot.id],projectId:9594}), /稿件已更新/);
+    await assert.rejects(
+      service.quoteBatch('sess-1', { revision: plan.revision, shotIds: [shot.id], projectId: 9594 }),
+      /稿件已更新/
+    );
 
     await assert.rejects(
       () =>
@@ -304,13 +352,20 @@ test('end-to-end workbench pipeline: plan -> quote -> submit -> sync with fake L
       /预算/
     );
 
-    const switched = await service.quoteBatch('sess-1', {revision: liveRevision, shotIds: [shot.id], projectId: 9594});
+    const switched = await service.quoteBatch('sess-1', {
+      revision: liveRevision,
+      shotIds: [shot.id],
+      projectId: 9594
+    });
     userId = 2002;
     await assert.rejects(service.submitBatch('sess-1', { token: switched.token, maxBudgetPoints: 72 }), /账号.*切换/);
     assert.equal(submitCount, 0);
     userId = 1001;
     assert.equal(quote.currentPoints, 500);
-    assert.match((await service.previewLocalImage('sess-1', { localPath: '资产/道具/信封.png' })).dataUri, /^data:image\/png;base64,/);
+    assert.match(
+      (await service.previewLocalImage('sess-1', { localPath: '资产/道具/信封.png' })).dataUri,
+      /^data:image\/png;base64,/
+    );
     await assert.rejects(service.previewLocalImage('sess-1', { localPath: '剧本.txt' }), /已绑定/);
     // Use a fresh one-time quote after switching back.
     const quote2 = await service.quoteBatch('sess-1', {
@@ -333,7 +388,7 @@ test('end-to-end workbench pipeline: plan -> quote -> submit -> sync with fake L
     assert.equal(polled.jobs[0]!.status, 'succeeded');
     assert.equal(mediaRequests, 0);
     const req = polled.jobs[0]!.requestId;
-    await assert.rejects(service.downloadVideos('sess-1', { projectId: 9595, requestIds:[req] }), /核对当前项目/);
+    await assert.rejects(service.downloadVideos('sess-1', { projectId: 9595, requestIds: [req] }), /核对当前项目/);
     await assert.rejects(service.downloadVideos('sess-1', {}), /选择下载/);
     const report = await service.downloadVideos('sess-1', { requestIds: [req] });
     assert.equal(report.downloaded, 1);

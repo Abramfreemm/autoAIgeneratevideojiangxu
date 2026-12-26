@@ -20,8 +20,7 @@ export function estimateLineSeconds(text: string): number {
   const rawContent = (match?.[2] ?? text).replace(/（[^）]*）|\([^)]*\)/g, '');
   if (match) {
     const speaker = match[1] ?? '';
-    const isLatin =
-      /[A-Za-z]/.test(rawContent) && !/[\u3400-\u9fff]/.test(rawContent);
+    const isLatin = /[A-Za-z]/.test(rawContent) && !/[\u3400-\u9fff]/.test(rawContent);
     if (isLatin) {
       const words = rawContent
         .replace(/[^A-Za-z'\s]/g, ' ')
@@ -78,10 +77,7 @@ function buildBeats(units: SceneUnit[]): ScriptBeat[] {
  * minimizes total cuts, penalizes splitting a question from its immediate answer,
  * and avoids overly unbalanced short tail segments.
  */
-export function segmentSceneWithDP(
-  states: BlockingStageState[],
-  maxEffectiveSeconds: number
-): SegmentedGroup[] {
+export function segmentSceneWithDP(states: BlockingStageState[], maxEffectiveSeconds: number): SegmentedGroup[] {
   const rawUnits: Array<{ line: number; text: string; stage: BlockingStageState }> = [];
   for (const stage of states) {
     for (const [line, text] of stage.body) {
@@ -147,7 +143,7 @@ export function segmentSceneWithDP(
   }
 
   const groups: SegmentedGroup[] = [];
-  for (let i = 0; i < units.length; ) {
+  for (let i = 0; i < units.length;) {
     const step = dp[i]!;
     const slice = units.slice(i, step.end);
     groups.push({

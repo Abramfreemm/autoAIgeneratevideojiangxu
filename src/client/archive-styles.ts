@@ -1,4 +1,4 @@
-export const ARCHIVE_CSS=`
+export const ARCHIVE_CSS = `
 .jx-shelf-head,.jx-shelf-head h2,.jx-shelf-tabs,.jx-shelf-nav,.jx-shelf-nav form,.jx-shelf-script,.jx-shelf-pager,.jx-shelf-tags {display:flex;align-items:center;gap:8px;min-width:0;}
 .jx-shelf-head {justify-content:space-between;gap:12px;padding:var(--jx-inset);background:linear-gradient(112deg,var(--jx-night),var(--jx-dusk));color:var(--jx-white);border-radius:var(--jx-corner);}
 .jx-shelf-head h2 {font-size:18px;font-weight:650;}.jx-shelf-head h2 svg {color:var(--jx-mint);}.jx-shelf-head p {margin-top:4px;color:var(--jx-fog);font-size:12px;}

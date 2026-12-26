@@ -5,15 +5,12 @@ export const ISSUE_ACTION_HINTS: Record<string, string> = {
     '在镜头参考图下拉框手动绑定对应资产（默认为当前段，可按场次、本集或全表指定范围）；或在网端补传该角色/场景资产；若暂不需要该参考图，可勾选“缺图/歧义镜头跳过缺失参考图继续生成”后重新编排。',
   AMBIGUOUS_ASSET:
     '在镜头参考图下拉框选定一张候选图（默认为当前段，可按场次、本集或全表指定范围）；或勾选“缺图/歧义镜头跳过缺失参考图继续生成”后重新编排。',
-  WAITING_TAIL_FRAME:
-    '先生成同场前一段，执行“核对任务”后点“提取续接尾帧并上传”，核对处理结果。',
+  WAITING_TAIL_FRAME: '先生成同场前一段，执行“核对任务”后点“提取续接尾帧并上传”，核对处理结果。',
   EDIT_NEEDS_REVIEW: '展开“编辑分镜”，比对保留的手工稿与新图序及站位；确认或修改正文并保存后再核价。',
-  TAIL_FRAME_MODIFIED:
-    '尾帧文件已被修改，请重新执行“核对任务”并重新提取尾帧。',
+  TAIL_FRAME_MODIFIED: '尾帧文件已被修改，请重新执行“核对任务”并重新提取尾帧。',
   NO_COMPATIBLE_MODEL:
     '检查所选模型、时长、分辨率、画幅是否匹配当前模型能力；若镜头没有参考图，请至少绑定一张参考图或改用支持零参考图的模型。',
-  BLOCKING_REVIEW_REQUIRED:
-    '查看“读本复核”或工程内“校订.json”，修正该段站位/人物后重新编排。',
+  BLOCKING_REVIEW_REQUIRED: '查看“读本复核”或工程内“校订.json”，修正该段站位/人物后重新编排。',
   BEAT_TOO_LONG: '缩短单句台词/动作，或提高“单段上限”后重新编排。',
   PROMPT_TOO_LONG: '缩短分镜正文或调整模板/精简参考图后重新编排。',
   EXTRA_ASSET_INVALID: '重新选择该镜头的补充参考图。',
@@ -42,7 +39,14 @@ export interface IssueReportResult {
       scene: string;
       duration: number;
       issues: Array<{ code: string; severity: string; message: string; slotKey?: string }>;
-      references: Array<{ slotKey: string; name: string; label: string; confidence: string; refKey: string; choices: number }>;
+      references: Array<{
+        slotKey: string;
+        name: string;
+        label: string;
+        confidence: string;
+        refKey: string;
+        choices: number;
+      }>;
       source: string;
       suggestions: string[];
     }>;

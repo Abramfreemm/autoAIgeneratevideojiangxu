@@ -8,11 +8,18 @@ const EXT = /\.(png|jpe?g|webp)$/i;
 const CATEGORY = /^(?:角色|人物|场景|道具|物品|生物|参考)(?:图(?:片)?)?\s*\d*\s*[-_：:]\s*(?=\S)/;
 const TIME = '深夜|黄昏|清晨|早晨|傍晚|凌晨|白天|日间|夜间|午后|下午|上午|正午|雪日|日|夜|晨|晚|昏';
 const SEP = '[\\s·•｜|_\\-/／]';
-const SCENE_TIME = new RegExp(`(?:${SEP}+(?:[内外]${SEP}*)?(${TIME})(?:${SEP}*[内外])?|(${TIME})${SEP}*[内外]|${SEP}+[内外])$`);
+const SCENE_TIME = new RegExp(
+  `(?:${SEP}+(?:[内外]${SEP}*)?(${TIME})(?:${SEP}*[内外])?|(${TIME})${SEP}*[内外]|${SEP}+[内外])$`
+);
 const TIME_ONLY = new RegExp(`^(?:${TIME})$`);
 
 function prefixOf(raw: string) {
-  const label = raw.normalize('NFKC').trim().replace(EXT, '').replace(CATEGORY, '').replace(/\s*([!,、-])\s*/g, '$1');
+  const label = raw
+    .normalize('NFKC')
+    .trim()
+    .replace(EXT, '')
+    .replace(CATEGORY, '')
+    .replace(/\s*([!,、-])\s*/g, '$1');
   const prefix = PREFIX.exec(label);
   // A number by itself may be part of an ordinary name (09号队员, 301室).
   if (!prefix || !/[-!,、]/.test(prefix[1]!)) return;
@@ -31,7 +38,7 @@ function scopeRank(prefix: Prefix, sceneId: string): number | undefined {
   if (!scene) return;
   const compare = (endpoint: string, end: boolean) => {
     const [ep, part] = endpoint.split('-');
-    return Number(scene[1]) - Number(ep) || Number(scene[2]) - (part == null ? end ? Infinity : 0 : Number(part));
+    return Number(scene[1]) - Number(ep) || Number(scene[2]) - (part == null ? (end ? Infinity : 0) : Number(part));
   };
   let ranged = false;
   for (const span of prefix.scopes) {
@@ -46,7 +53,9 @@ function scopeRank(prefix: Prefix, sceneId: string): number | undefined {
 function flashMatches(prefix: Prefix, movementText: string, index?: number | null) {
   if (index !== undefined) return prefix.flashIndex === (index ?? undefined);
   if (prefix.flashIndex === undefined) return true;
-  return [...movementText.normalize('NFKC').matchAll(/(?:闪回|闪切)\s*(\d+)/g)].some(m => Number(m[1]) === prefix.flashIndex);
+  return [...movementText.normalize('NFKC').matchAll(/(?:闪回|闪切)\s*(\d+)/g)].some(
+    (m) => Number(m[1]) === prefix.flashIndex
+  );
 }
 
 export interface ParsedAssetLabel {
@@ -63,7 +72,10 @@ function parseBody(body: string, kind?: AssetKind): ParsedAssetLabel {
   if (kind === 'scene') {
     const time = SCENE_TIME.exec(name);
     if (!time || !time.index) return { baseName: name, state: '', sceneTags };
-    const baseName = name.slice(0, time.index).replace(/[\s·\-_｜|•]+$/, '').trim();
+    const baseName = name
+      .slice(0, time.index)
+      .replace(/[\s·\-_｜|•]+$/, '')
+      .trim();
     return { baseName: baseName || name, state: (time[1] ?? time[2] ?? '').replace(/间$/, ''), sceneTags };
   }
   const parts = name.split(/\s*[·｜|•]\s*|\s*[-_]\s*(?=[^\d])/);
@@ -83,25 +95,34 @@ export function parseAssetLabel(raw: string, kind?: AssetKind): ParsedAssetLabel
 }
 
 export function normalizeEntityKey(raw: string): string {
-  return raw.normalize('NFKC').replace(/[\s\u3000·•｜|_\-—–－/,，、。.:：;；()（）【】\[\]《》<>"'“”‘’]+/g, '').toLowerCase();
+  return raw
+    .normalize('NFKC')
+    .replace(/[\s\u3000·•｜|_\-—–－/,，、。.:：;；()（）【】[\]《》<>"'“”‘’]+/g, '')
+    .toLowerCase();
 }
 
 const PLACE_START = new RegExp(`^(?:(?:${TIME})[内外]|[内外](?:${TIME}))`);
 const PLACE_END = new RegExp(`(?:[内外](?:${TIME})|(?:${TIME})[内外]?)$`);
 export function normalizePlaceKey(raw: string): string {
-  return raw.normalize('NFKC').trim().replace(/^[内外]\s+|\s+[内外]$/g, '')
+  return raw
+    .normalize('NFKC')
+    .trim()
+    .replace(/^[内外]\s+|\s+[内外]$/g, '')
     .replace(/[\s\u3000/／·•｜|_\-—–－,，、。.]+/g, '')
-    .replace(PLACE_START, '').replace(PLACE_END, '');
+    .replace(PLACE_START, '')
+    .replace(PLACE_END, '');
 }
 
 /** Incompatible = -1, unmarked = 0, broad day/night match = 1, same time = 2. */
 export function timeEvidence(state: string, expected: string): number {
   if (!state || !expected) return 0;
   const clean = (s: string) => s.replace(/[\s/／·内外]/g, '').replace(/间$/, '');
-  const actual = clean(state), wanted = clean(expected);
+  const actual = clean(state),
+    wanted = clean(expected);
   if (!TIME_ONLY.test(actual)) return 0;
   if (actual === wanted) return 2;
-  const period = (s: string) => /^(夜|晚|深夜)$/.test(s) ? 'night' : /^(日|白天|午后|正午|上午|下午|雪日)$/.test(s) ? 'day' : s;
+  const period = (s: string) =>
+    /^(夜|晚|深夜)$/.test(s) ? 'night' : /^(日|白天|午后|正午|上午|下午|雪日)$/.test(s) ? 'day' : s;
   return period(actual) === period(wanted) ? 1 : -1;
 }
 
@@ -145,8 +166,15 @@ interface ScopeContext {
 
 export function stateEvidence(kind: AssetKind, name: string, ctx: ScopeContext): string {
   if (kind !== 'character') return ctx.movementText;
-  return ctx.movementText.split(/[。！？；\n]/).filter(line => line.includes(name) &&
-    !ctx.allActorsInShot.some(other => other !== name && line.includes(other)) && !/换下|脱下|脱掉/.test(line)).join('\n');
+  return ctx.movementText
+    .split(/[。！？；\n]/)
+    .filter(
+      (line) =>
+        line.includes(name) &&
+        !ctx.allActorsInShot.some((other) => other !== name && line.includes(other)) &&
+        !/换下|脱下|脱掉/.test(line)
+    )
+    .join('\n');
 }
 
 /** Partition before legacy fuzzy search so a rejected scope cannot re-enter it.
@@ -154,7 +182,8 @@ export function stateEvidence(kind: AssetKind, name: string, ctx: ScopeContext):
  * candidate for automatic selection only; it is not proof of image identity. */
 export function scopeCandidates(kind: AssetKind, name: string, catalog: CatalogAsset[], ctx: ScopeContext) {
   const ordinary: CatalogAsset[] = [];
-  const scoped: { asset: CatalogAsset; parsed: ParsedAssetLabel; rank: number; evidence: number; shadowed: boolean }[] = [];
+  const scoped: { asset: CatalogAsset; parsed: ParsedAssetLabel; rank: number; evidence: number; shadowed: boolean }[] =
+    [];
   const keyOf = kind === 'scene' ? normalizePlaceKey : normalizeEntityKey;
   const target = keyOf(name);
   const place = kind === 'scene' && ctx.place ? keyOf(ctx.place) : '';
@@ -171,12 +200,21 @@ export function scopeCandidates(kind: AssetKind, name: string, catalog: CatalogA
     const parsed = parseBody(prefix.body, kind);
     const key = keyOf(parsed.baseName);
     if (!key || (key !== target && key !== place)) continue;
-    const score = kind === 'scene' ? timeEvidence(parsed.state, ctx.timeOfDay) : Number(Boolean(parsed.state) && evidence.includes(parsed.state));
+    const score =
+      kind === 'scene'
+        ? timeEvidence(parsed.state, ctx.timeOfDay)
+        : Number(Boolean(parsed.state) && evidence.includes(parsed.state));
     if (score < 0) continue;
-    scoped.push({ asset, parsed, rank: rank + (prefix.flashIndex === undefined ? 2 : 0), evidence: score, shadowed: false });
+    scoped.push({
+      asset,
+      parsed,
+      rank: rank + (prefix.flashIndex === undefined ? 2 : 0),
+      evidence: score,
+      shadowed: false
+    });
   }
   const identity = (a: CatalogAsset) => a.label.normalize('NFKC').trim().replace(EXT, '');
-  const local = new Set(scoped.filter(c => c.asset.source === 'local').map(c => identity(c.asset)));
+  const local = new Set(scoped.filter((c) => c.asset.source === 'local').map((c) => identity(c.asset)));
   for (const c of scoped) c.shadowed = c.asset.source === 'cloud' && local.has(identity(c.asset));
   scoped.sort((a, b) => a.rank - b.rank || b.evidence - a.evidence || Number(a.shadowed) - Number(b.shadowed));
   return { ordinary, scoped };

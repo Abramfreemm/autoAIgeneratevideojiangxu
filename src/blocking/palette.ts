@@ -15,11 +15,7 @@ const BASE_PALETTE = [
 ] as const;
 
 function hexToRgb(code: string): [number, number, number] {
-  return [
-    parseInt(code.slice(1, 3), 16),
-    parseInt(code.slice(3, 5), 16),
-    parseInt(code.slice(5, 7), 16)
-  ];
+  return [parseInt(code.slice(1, 3), 16), parseInt(code.slice(3, 5), 16), parseInt(code.slice(5, 7), 16)];
 }
 
 function rgbDistanceSq(a: string, b: string): number {
@@ -42,7 +38,11 @@ function hsvToHex(hDeg: number, s: number, v: number): string {
   else if (h < 240) [r, g, b] = [0, x, c];
   else if (h < 300) [r, g, b] = [x, 0, c];
   else [r, g, b] = [c, 0, x];
-  const toHex = (n: number) => Math.round((n + m) * 255).toString(16).padStart(2, '0').toUpperCase();
+  const toHex = (n: number) =>
+    Math.round((n + m) * 255)
+      .toString(16)
+      .padStart(2, '0')
+      .toUpperCase();
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
@@ -131,9 +131,7 @@ export function lockPalette(
         continue;
       }
     }
-    const coStarColors = [...(peers.get(n) ?? [])]
-      .map((m) => cast[m])
-      .filter((c): c is string => Boolean(c));
+    const coStarColors = [...(peers.get(n) ?? [])].map((m) => cast[m]).filter((c): c is string => Boolean(c));
     const existingValues = [...usedColors];
 
     let bestColor = COLOR_POOL[0]!;

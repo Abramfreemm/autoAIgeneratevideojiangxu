@@ -25,9 +25,7 @@ test('integration: upload_assets_from_folder uploads to project 9625 categories 
   const assetFolder = await mkdtemp(join(tmpdir(), 'jiangxu-ext-assets-'));
 
   try {
-    const modelsSnapshot = JSON.parse(
-      await readFile(resolve(here, '../fixtures/models-live-snapshot.json'), 'utf8')
-    );
+    const modelsSnapshot = JSON.parse(await readFile(resolve(here, '../fixtures/models-live-snapshot.json'), 'utf8'));
     await mkdir(join(assetFolder, '人物'), { recursive: true });
     await mkdir(join(assetFolder, '场景'), { recursive: true });
     await mkdir(join(assetFolder, '道具'), { recursive: true });
@@ -39,9 +37,9 @@ test('integration: upload_assets_from_folder uploads to project 9625 categories 
 
     const uploadedAssets: Array<{ kind: string; body: any }> = [];
     const assetLists: Record<string, any[]> = {
-      'character': [],
-      'scene': [],
-      'item': [],
+      character: [],
+      scene: [],
+      item: [],
       'reference-img': []
     };
 
@@ -95,7 +93,10 @@ test('integration: upload_assets_from_folder uploads to project 9625 categories 
       if (url.pathname === '/api/project/list') {
         return jsonResponse({
           code: 0,
-          data: { list: [{ id: 9625, name: '荒年觉醒烟火系统，傻爹带仨娃吃香喝辣', workflow: 1, type: 1, style_type: 2 }], total: 1 }
+          data: {
+            list: [{ id: 9625, name: '荒年觉醒烟火系统，傻爹带仨娃吃香喝辣', workflow: 1, type: 1, style_type: 2 }],
+            total: 1
+          }
         });
       }
       throw new Error(`Unexpected fake endpoint: ${method} ${url.href}`);
@@ -105,7 +106,10 @@ test('integration: upload_assets_from_folder uploads to project 9625 categories 
       'dsh-judian-tool-plugin/lingju-' +
       createHash('sha256').update(LINGJU_SERVERS.production.origin).digest('hex').slice(0, 24);
     const credentialStore = new Map<string, any>([
-      ['dsh-judian-tool-plugin/server-selection', { kind: 'grant', payload: { routing: 'account-prefix-v1', server: 'production' } }],
+      [
+        'dsh-judian-tool-plugin/server-selection',
+        { kind: 'grant', payload: { routing: 'account-prefix-v1', server: 'production' } }
+      ],
       [
         grantKey,
         {
@@ -124,14 +128,25 @@ test('integration: upload_assets_from_folder uploads to project 9625 categories 
 
     const service = new StudioService({
       dataDir,
-      credentials: { async readRecord(k) { return credentialStore.get(k); } },
+      credentials: {
+        async readRecord(k) {
+          return credentialStore.get(k);
+        }
+      },
       fetchImpl: fakeFetch,
       getWorkspaceDir: () => workspace
     });
 
-    const draft = await service.uploadAssetFolder('sess-upload', { folderPath: assetFolder, projectId: 9625, dryRun: true });
+    const draft = await service.uploadAssetFolder('sess-upload', {
+      folderPath: assetFolder,
+      projectId: 9625,
+      dryRun: true
+    });
     assert.ok(draft.scanDigest);
-    await assert.rejects(service.uploadAssetFolder('sess-upload', {folderPath:assetFolder, projectId:9625, expectedScanDigest:'old'}), /重新扫描/);
+    await assert.rejects(
+      service.uploadAssetFolder('sess-upload', { folderPath: assetFolder, projectId: 9625, expectedScanDigest: 'old' }),
+      /重新扫描/
+    );
     assert.equal(uploadedAssets.length, 0);
     const report = await service.uploadAssetFolder('sess-upload', {
       folderPath: assetFolder,

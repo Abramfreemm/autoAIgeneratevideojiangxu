@@ -13,9 +13,7 @@ const DURATION_FIELD_NAMES = new Set([
 const DURATION_RE = /(?:^|_)(?:duration|length|time)(?:$|_)|时长|秒数|视频长度/i;
 
 function asObject(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
 function normalizeOption(raw: unknown): ModelFormOption | null {
@@ -24,10 +22,7 @@ function normalizeOption(raw: unknown): ModelFormOption | null {
     return { label: String(raw), value: raw as string | number | boolean };
   }
   const obj = raw as Record<string, unknown>;
-  const value = (obj.value ?? obj.key ?? obj.id ?? obj.code ?? obj.label ?? obj.name) as
-    | string
-    | number
-    | boolean;
+  const value = (obj.value ?? obj.key ?? obj.id ?? obj.code ?? obj.label ?? obj.name) as string | number | boolean;
   return {
     label: String(obj.label ?? obj.name ?? obj.title ?? value ?? ''),
     value
@@ -56,16 +51,9 @@ function normalizeFormField(raw: unknown, idx: number): ModelFormField | null {
     label: String(obj.label ?? obj.title ?? obj.name ?? field),
     type: String(obj.type ?? obj.component ?? 'text').toLowerCase(),
     required:
-      obj.required === true ||
-      obj.is_required === true ||
-      Number(obj.required) === 1 ||
-      Number(obj.is_required) === 1,
+      obj.required === true || obj.is_required === true || Number(obj.required) === 1 || Number(obj.is_required) === 1,
     calcPoint: obj.calc_point === true || obj.calcPoint === true || Number(obj.calc_point) === 1,
-    defaultValue: (obj.default ?? obj.default_value ?? obj.value) as
-      | string
-      | number
-      | boolean
-      | undefined,
+    defaultValue: (obj.default ?? obj.default_value ?? obj.value) as string | number | boolean | undefined,
     min: Number.isFinite(minNum) ? minNum : undefined,
     max: Number.isFinite(maxNum) ? maxNum : undefined,
     step: Number.isFinite(stepNum) && stepNum > 0 ? stepNum : undefined,
@@ -94,10 +82,7 @@ function normalizeRefSpec(raw: unknown, defaultSupported = false): ModelReferenc
   };
 }
 
-export function normalizeVideoModelsCatalog(
-  rawConfig: unknown,
-  targetGenerateType = 6
-): VideoModelSpec[] {
+export function normalizeVideoModelsCatalog(rawConfig: unknown, targetGenerateType = 6): VideoModelSpec[] {
   const root = asObject(rawConfig);
   const listSource = Array.isArray(rawConfig)
     ? rawConfig
@@ -337,9 +322,7 @@ export function resolveModelForShot(
   preferredDurationLadder?: number[]
 ): { model: VideoModelSpec; duration: number; params: Record<string, unknown> } | null {
   // Prefer explicit modelCode; otherwise prefer models by code stability rather than fragile display names.
-  const candidates = desired.modelCode
-    ? pool.filter((m) => m.modelCode === desired.modelCode)
-    : pool;
+  const candidates = desired.modelCode ? pool.filter((m) => m.modelCode === desired.modelCode) : pool;
 
   const ranked: Array<{ model: VideoModelSpec; duration: number; params: Record<string, unknown>; waste: number }> = [];
 

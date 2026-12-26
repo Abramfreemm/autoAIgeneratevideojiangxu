@@ -17,10 +17,7 @@ import type { LingjuUploader } from './uploader.ts';
 import type { LingmengBindingManager } from './bindings.ts';
 import type { StudioRepository } from '../storage/repository.ts';
 import { assertPathInsideWorkspace } from '../core/planner.ts';
-import {
-  buildPointsEstimatePayload,
-  requiresLingmengBinding
-} from '../core/model-resolver.ts';
+import { buildPointsEstimatePayload, requiresLingmengBinding } from '../core/model-resolver.ts';
 
 export interface PipelineContext {
   workspaceRoot: string;
@@ -51,9 +48,7 @@ export function legacyDedicatedSnippetName(ownerScope: string): string {
   return `镜序自动制作-${ownerScope.slice(0, 12)}`;
 }
 
-export async function ensureDedicatedSnippet(
-  ctx: PipelineContext
-): Promise<{ id: number; name: string }> {
+export async function ensureDedicatedSnippet(ctx: PipelineContext): Promise<{ id: number; name: string }> {
   const name = dedicatedSnippetName(ctx.ownerScope);
   const snippets = await ctx.client.listSnippets(ctx.project.id);
   const existing = snippets.filter((s) => s.name === name);
@@ -87,18 +82,10 @@ export async function createBatchQuote(
     'SCOPE_CHANGED',
     '工程所属账号或项目已变化，请重新同步图库并编排'
   );
-  assertCondition(
-    selectedShotIds.length > 0,
-    'INVALID_INPUT',
-    '请至少选择一个镜头段'
-  );
+  assertCondition(selectedShotIds.length > 0, 'INVALID_INPUT', '请至少选择一个镜头段');
 
   const uniqueIds = [...new Set(selectedShotIds)];
-  assertCondition(
-    uniqueIds.length === selectedShotIds.length,
-    'INVALID_INPUT',
-    '所选镜头段包含重复项'
-  );
+  assertCondition(uniqueIds.length === selectedShotIds.length, 'INVALID_INPUT', '所选镜头段包含重复项');
 
   const history = ctx.repository.listJobsByOwner(ctx.ownerScope);
   const selectedShots: ShotPlan[] = [];
@@ -111,11 +98,7 @@ export async function createBatchQuote(
   // Validate workspace script hasn't changed since planning
   const scriptAbs = await assertPathInsideWorkspace(ctx.workspaceRoot, plan.scriptName);
   const scriptBytes = await readFile(scriptAbs);
-  assertCondition(
-    sha256Hex(scriptBytes) === plan.sourceDigest,
-    'REVISION_CONFLICT',
-    '原稿已改动，请重新编排后再核算'
-  );
+  assertCondition(sha256Hex(scriptBytes) === plan.sourceDigest, 'REVISION_CONFLICT', '原稿已改动，请重新编排后再核算');
 
   const localFileCache = new Map<string, { filePath: string; digest: string }>();
   const uploadedUrlByDigest = new Map<string, string>();
@@ -145,24 +128,17 @@ export async function createBatchQuote(
       'INVALID_INPUT',
       `${shot.id} 存在未解决阻塞：${blockingIssues.map((i) => i.message).join('；')}`
     );
-    assertCondition(
-      Boolean(shot.modelCode),
-      'INVALID_INPUT',
-      `${shot.id} 尚未绑定可用视频模型`
-    );
+    assertCondition(Boolean(shot.modelCode), 'INVALID_INPUT', `${shot.id} 尚未绑定可用视频模型`);
     const model = ctx.modelPool.find((m) => m.modelCode === shot.modelCode);
-    assertCondition(
-      Boolean(model),
-      'INVALID_INPUT',
-      `模型 ${shot.modelCode} 不在当前实时目录中，请刷新模型后重排`
-    );
+    assertCondition(Boolean(model), 'INVALID_INPUT', `模型 ${shot.modelCode} 不在当前实时目录中，请刷新模型后重排`);
 
-    assertCondition(shot.prompt.length <= model!.promptMaxLength, 'INVALID_INPUT', `${shot.id} 提示词超过当前模型上限，请缩短后再核价`);
+    assertCondition(
+      shot.prompt.length <= model!.promptMaxLength,
+      'INVALID_INPUT',
+      `${shot.id} 提示词超过当前模型上限，请缩短后再核价`
+    );
     const pendingUnknown = history.find(
-      (j) =>
-        j.status === 'submission_unknown' &&
-        j.episode === shot.episode &&
-        j.segmentNo === shot.segmentNo
+      (j) => j.status === 'submission_unknown' && j.episode === shot.episode && j.segmentNo === shot.segmentNo
     );
     assertCondition(
       !pendingUnknown,
@@ -215,16 +191,8 @@ export async function createBatchQuote(
       `${shot.id} 多个参考槽位对应完全相同的图片内容`
     );
 
-    const fingerprint = quoteFingerprint(
-      ctx.ownerScope,
-      shot,
-      shot.modelCode,
-      shot.modelParams,
-      referenceDigests
-    );
-    const pastAttempts = history
-      .filter((j) => j.fingerprint === fingerprint)
-      .sort((a, b) => b.createdAt - a.createdAt);
+    const fingerprint = quoteFingerprint(ctx.ownerScope, shot, shot.modelCode, shot.modelParams, referenceDigests);
+    const pastAttempts = history.filter((j) => j.fingerprint === fingerprint).sort((a, b) => b.createdAt - a.createdAt);
 
     if (pastAttempts.some((j) => !['failed', 'rejected'].includes(j.status))) {
       skippedCount++;
@@ -235,11 +203,7 @@ export async function createBatchQuote(
     for (const f of filesToUpload) {
       if (!uploadedUrlByDigest.has(f.digest)) {
         const uploaded = await ctx.uploader.uploadFile(f.filePath);
-        assertCondition(
-          uploaded.sha256 === f.digest,
-          'INVALID_INPUT',
-          '上传过程中本地素材发生变化'
-        );
+        assertCondition(uploaded.sha256 === f.digest, 'INVALID_INPUT', '上传过程中本地素材发生变化');
         uploadedUrlByDigest.set(f.digest, uploaded.url);
       }
     }
@@ -289,9 +253,7 @@ export async function createBatchQuote(
     };
 
     const rawName =
-      plan.mode === 'workbench'
-        ? shot.id
-        : `第${shot.episode}集-段${shot.segmentNo}-匠序-${requestId.slice(0, 16)}`;
+      plan.mode === 'workbench' ? shot.id : `第${shot.episode}集-段${shot.segmentNo}-匠序-${requestId.slice(0, 16)}`;
     const name = Array.from(rawName).slice(0, 32).join('');
 
     pendingQuotes.push({
@@ -313,8 +275,11 @@ export async function createBatchQuote(
     costPoints: number,
     scopeRange: [number, number] | undefined
   ): void => {
-    assertCondition(!scopeRange || (scopeRange.every((n) => Number.isFinite(n) && n >= 0) && scopeRange[0] <= scopeRange[1]),
-      'INVALID_INPUT', '平台报价区间无效，请稍后重新核价');
+    assertCondition(
+      !scopeRange || (scopeRange.every((n) => Number.isFinite(n) && n >= 0) && scopeRange[0] <= scopeRange[1]),
+      'INVALID_INPUT',
+      '平台报价区间无效，请稍后重新核价'
+    );
     const minCost = scopeRange ? scopeRange[0] : costPoints;
     const maxCost = scopeRange ? Math.max(scopeRange[1], costPoints) : costPoints;
     quoteItems.push({
@@ -341,8 +306,8 @@ export async function createBatchQuote(
     const chunk = pendingQuotes.slice(offset, offset + ESTIMATE_CHUNK);
     const estimate = await ctx.client.estimateBatchCalculate(chunk.map((p) => p.estimatePayload));
     includeEstimate(estimate);
-    const batchOk = estimate.costPoints.length === chunk.length &&
-      estimate.costPoints.every((n) => Number.isFinite(n) && n >= 0);
+    const batchOk =
+      estimate.costPoints.length === chunk.length && estimate.costPoints.every((n) => Number.isFinite(n) && n >= 0);
     if (batchOk) {
       for (let i = 0; i < chunk.length; i++) {
         pushQuoted(chunk[i]!, estimate.costPoints[i]!, estimate.scopeCostPoints[i]);
@@ -350,11 +315,7 @@ export async function createBatchQuote(
       continue;
     }
     if (chunk.length === 1) {
-      assertCondition(
-        false,
-        'INVALID_INPUT',
-        `未获得有效报价或当前账号积分不足：${chunk[0]!.shot.id}`
-      );
+      assertCondition(false, 'INVALID_INPUT', `未获得有效报价或当前账号积分不足：${chunk[0]!.shot.id}`);
     }
     // Defensive fallback: some gateways may not return per-item arrays for a batch.
     for (const p of chunk) {
@@ -369,16 +330,15 @@ export async function createBatchQuote(
     }
   }
 
-  assertCondition(
-    quoteItems.length > 0,
-    'INVALID_INPUT',
-    '所选镜头均已存在执行中或成功回执，无需重复提交'
-  );
+  assertCondition(quoteItems.length > 0, 'INVALID_INPUT', '所选镜头均已存在执行中或成功回执，无需重复提交');
 
   const now = Date.now();
   const totalPoints = quoteItems.reduce((sum, item) => sum + item.costPoints, 0);
-  assertCondition(Number.isFinite(totalPoints) && totalPoints >= 0 && (currentPoints == null || totalPoints <= currentPoints),
-    'BUDGET_EXCEEDED', `本批最高报价 ${totalPoints} 积分，余额不足或报价无效，请减少勾选数量`);
+  assertCondition(
+    Number.isFinite(totalPoints) && totalPoints >= 0 && (currentPoints == null || totalPoints <= currentPoints),
+    'BUDGET_EXCEEDED',
+    `本批最高报价 ${totalPoints} 积分，余额不足或报价无效，请减少勾选数量`
+  );
   return {
     token: randomUUID(),
     ownerScope: ctx.ownerScope,
@@ -405,10 +365,7 @@ export async function submitBatchQuote(
   } = {}
 ): Promise<{ submitted: VideoJobRecord[]; failed: Array<{ shotId: string; error: string }> }> {
   assertCondition(
-    batch &&
-      batch.ownerScope === ctx.ownerScope &&
-      batch.token === token &&
-      Date.now() < batch.expiresAt,
+    batch && batch.ownerScope === ctx.ownerScope && batch.token === token && Date.now() < batch.expiresAt,
     'QUOTE_EXPIRED',
     '报价已失效或已被使用，请重新核算'
   );
@@ -523,11 +480,7 @@ export async function submitBatchQuote(
 
     try {
       if (requiresLingmengBinding(item.modelCode)) {
-        const bindRes = await ctx.bindingManager.ensureBound(
-          item.modelCode,
-          ctx.project.id,
-          item.referenceUrls
-        );
+        const bindRes = await ctx.bindingManager.ensureBound(item.modelCode, ctx.project.id, item.referenceUrls);
         assertCondition(bindRes.ready, 'ASSET_BINDING_PENDING', '灵梦参考图绑定未完成');
       }
 
@@ -554,7 +507,13 @@ export async function submitBatchQuote(
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const httpStatus = err instanceof JiangxuError ? Number(err.details?.httpStatus) : NaN;
-      if (err instanceof JiangxuError && err.code === 'PLATFORM_API_ERROR' && httpStatus >= 200 && httpStatus < 500 && httpStatus !== 408) {
+      if (
+        err instanceof JiangxuError &&
+        err.code === 'PLATFORM_API_ERROR' &&
+        httpStatus >= 200 &&
+        httpStatus < 500 &&
+        httpStatus !== 408
+      ) {
         jobRecord.status = 'rejected';
       } else {
         jobRecord.status = 'submission_unknown';
@@ -574,9 +533,7 @@ export async function submitBatchQuote(
     }
   };
 
-  const concurrency = batch.items.some((it) => requiresLingmengBinding(it.modelCode))
-    ? 1
-    : Math.min(3, total);
+  const concurrency = batch.items.some((it) => requiresLingmengBinding(it.modelCode)) ? 1 : Math.min(3, total);
   const worker = async (): Promise<void> => {
     while (!stop) {
       const index = nextIndex++;
@@ -587,9 +544,7 @@ export async function submitBatchQuote(
   await Promise.all(Array.from({ length: concurrency }, () => worker()));
 
   const submitted = results.filter((r): r is VideoJobRecord => r?.status === 'pending');
-  const failed = [...failedByIndex.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([, value]) => value);
+  const failed = [...failedByIndex.entries()].sort((a, b) => a[0] - b[0]).map(([, value]) => value);
   return { submitted, failed };
 }
 
@@ -626,8 +581,10 @@ export async function syncOwnerJobs(
     return data;
   }
 
-  const successor = (job: VideoJobRecord) => opts.plan?.mode === 'workbench' && opts.plan.ownerScope === ctx.ownerScope
-    ? opts.plan.shots.find((s) => s.previousShotId === job.shotId && s.previousLineage === job.lineage) : undefined;
+  const successor = (job: VideoJobRecord) =>
+    opts.plan?.mode === 'workbench' && opts.plan.ownerScope === ctx.ownerScope
+      ? opts.plan.shots.find((s) => s.previousShotId === job.shotId && s.previousLineage === job.lineage)
+      : undefined;
   for (const job of allJobs) {
     opts.signal?.throwIfAborted();
     if (job.status === 'rejected' || job.status === 'failed') continue;
@@ -639,7 +596,9 @@ export async function syncOwnerJobs(
         try {
           const file = await assertPathInsideWorkspace(ctx.workspaceRoot, existing.relativePath);
           if (sha256Hex(await readFile(file)) === existing.digest) continue;
-        } catch { /* missing tail: recreate using the exact source version */ }
+        } catch {
+          /* missing tail: recreate using the exact source version */
+        }
       }
     }
 
@@ -654,9 +613,7 @@ export async function syncOwnerJobs(
             : '');
         const listed = await clipsForSnippet(job.snippetId, true);
         const candidates = listed.items.filter(
-          (x) =>
-            (!exactName || x.name === exactName) &&
-            !allJobs.some((prior) => prior.taskId === x.id)
+          (x) => (!exactName || x.name === exactName) && !allJobs.some((prior) => prior.taskId === x.id)
         );
         if (exactName && candidates.length === 1 && candidates[0]!.id) {
           job.taskId = candidates[0]!.id;
@@ -742,7 +699,9 @@ export async function syncOwnerJobs(
             const planDir = ctx.planDir ?? `匠序/成片与尾帧`;
             const tailName = `${nextShot.id}-尾帧`;
             const tail = await downloadAndExtractTailFrame(job.videoUrl, ctx.workspaceRoot, planDir, {
-              signal: opts.signal, ffmpegPath: opts.ffmpegPath, fetchImpl: opts.fetchImpl,
+              signal: opts.signal,
+              ffmpegPath: opts.ffmpegPath,
+              fetchImpl: opts.fetchImpl,
               extraAllowedHosts: ctx.client.extraAllowedMediaHosts,
               videoFileName: `${job.shotId}-${job.requestId.slice(0, 12)}-成片.mp4`,
               tailFrameName: `${tailName}-${job.requestId.slice(0, 12)}.png`

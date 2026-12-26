@@ -48,10 +48,7 @@ export interface ConnectionFetchRegistry {
   };
 }
 
-export function registerStudioRpc(
-  ctx: ConnectionFetchRegistry,
-  service: StudioService
-): void {
+export function registerStudioRpc(ctx: ConnectionFetchRegistry, service: StudioService): void {
   ctx.connection.fetch.register({
     path: `/api/${JIANGXU_ENDPOINT}`,
     methods: ['POST'],
@@ -90,13 +87,17 @@ export function registerStudioRpc(
         let value: unknown;
         switch (action) {
           case 'archive':
-            value = await service.archive(sessionId,args as unknown as import('../shared/archive.ts').ShelfQuery);
+            value = await service.archive(sessionId, args as unknown as import('../shared/archive.ts').ShelfQuery);
             break;
           case 'view':
             value = await service.getView(sessionId, args.workspaceDir as string | undefined);
             break;
           case 'list_projects':
-            value = await service.listProjects(sessionId, String(args.name ?? ''), args.workspaceDir as string | undefined);
+            value = await service.listProjects(
+              sessionId,
+              String(args.name ?? ''),
+              args.workspaceDir as string | undefined
+            );
             break;
           case 'refresh_models':
             value = await service.refreshModels(sessionId, args.workspaceDir as string | undefined);
@@ -141,7 +142,8 @@ export function registerStudioRpc(
             value = await service.previewLocalImage(sessionId, args as any);
             break;
           case 'upload_assets_from_folder':
-            if (args.dryRun !== true && !args.expectedScanDigest) throw new JiangxuError('INVALID_INPUT', '请先扫描预览当前项目的上传内容');
+            if (args.dryRun !== true && !args.expectedScanDigest)
+              throw new JiangxuError('INVALID_INPUT', '请先扫描预览当前项目的上传内容');
             value = await service.uploadAssetFolder(sessionId, args as any);
             break;
           case 'pick_folder':
@@ -189,7 +191,7 @@ export function registerStudioRpc(
             error: {
               code,
               message,
-              details: err instanceof JiangxuError ? err.details ?? {} : {}
+              details: err instanceof JiangxuError ? (err.details ?? {}) : {}
             }
           }
         });

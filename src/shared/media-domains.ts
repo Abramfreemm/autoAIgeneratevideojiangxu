@@ -28,10 +28,7 @@ export const LINGJU_SERVERS = Object.freeze({
   }
 });
 
-export function isTrustedMediaUrl(
-  rawUrl: string,
-  extraAllowedHosts: readonly string[] = []
-): boolean {
+export function isTrustedMediaUrl(rawUrl: string, extraAllowedHosts: readonly string[] = []): boolean {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.username || parsed.password) return false;
@@ -49,10 +46,7 @@ export function isTrustedMediaUrl(
 
 export function assertTrustedMediaUrl(rawUrl: string, extraAllowedHosts: readonly string[] = []): URL {
   if (!isTrustedMediaUrl(rawUrl, extraAllowedHosts)) {
-    throw new JiangxuError(
-      'MEDIA_UNTRUSTED_DOMAIN',
-      `媒体地址不在灵矩受信任域名白名单内：${rawUrl}`
-    );
+    throw new JiangxuError('MEDIA_UNTRUSTED_DOMAIN', `媒体地址不在灵矩受信任域名白名单内：${rawUrl}`);
   }
   return new URL(rawUrl);
 }
@@ -66,9 +60,8 @@ export function isTrustedUploadUrl(rawUrl: string, extraAllowedHosts: string[] =
     }
     if (parsed.protocol !== 'https:') return false;
     return (
-      TRUSTED_UPLOAD_SUFFIXES.some(
-        (suffix) => parsed.hostname === suffix || parsed.hostname.endsWith('.' + suffix)
-      ) || extraAllowedHosts.includes(parsed.hostname)
+      TRUSTED_UPLOAD_SUFFIXES.some((suffix) => parsed.hostname === suffix || parsed.hostname.endsWith('.' + suffix)) ||
+      extraAllowedHosts.includes(parsed.hostname)
     );
   } catch {
     return false;
@@ -79,10 +72,7 @@ export function isTrustedUploadUrl(rawUrl: string, extraAllowedHosts: string[] =
  * Normalizes a Qiniu upload endpoint (accepts host without scheme, e.g. "upload.qiniup.com")
  * following the official plugin rules: HTTPS only, origin path '/', no credentials/query/port.
  */
-export function normalizeQiniuUploadEndpoint(
-  raw: string,
-  extraAllowedHosts: readonly string[] = []
-): string | null {
+export function normalizeQiniuUploadEndpoint(raw: string, extraAllowedHosts: readonly string[] = []): string | null {
   if (typeof raw !== 'string' || !raw.trim()) return null;
   const value = raw.trim();
   try {
@@ -90,12 +80,15 @@ export function normalizeQiniuUploadEndpoint(
     if (url.username || url.password || url.port || url.search || url.hash) return null;
     if (url.pathname !== '/') return null;
     const allowedHost =
-      TRUSTED_UPLOAD_SUFFIXES.some(
-        (suffix) => url.hostname === suffix || url.hostname.endsWith('.' + suffix)
-      ) || extraAllowedHosts.includes(url.hostname);
+      TRUSTED_UPLOAD_SUFFIXES.some((suffix) => url.hostname === suffix || url.hostname.endsWith('.' + suffix)) ||
+      extraAllowedHosts.includes(url.hostname);
     if (!allowedHost) return null;
     if (url.protocol !== 'https:') {
-      if (url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === 'localhost') && extraAllowedHosts.includes(url.hostname)) {
+      if (
+        url.protocol === 'http:' &&
+        (url.hostname === '127.0.0.1' || url.hostname === 'localhost') &&
+        extraAllowedHosts.includes(url.hostname)
+      ) {
         return url.href;
       }
       return null;

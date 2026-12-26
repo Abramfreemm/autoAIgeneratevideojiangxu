@@ -6,9 +6,17 @@ import type { BlockingActorInput, BlockingShotInput } from '../../src/shared/typ
 
 function shot(cast: (string | BlockingActorInput)[], patch: Partial<BlockingShotInput> = {}): BlockingShotInput {
   return {
-    id: 'A', ep: 1, scene: '1-1', place: '空地', location: 'L1', time: '日', title: '开场', line: 1,
-    formation: '对峙', voiceOnly: [],
-    actors: cast.map((p) => typeof p === 'string' ? { name: p } : p),
+    id: 'A',
+    ep: 1,
+    scene: '1-1',
+    place: '空地',
+    location: 'L1',
+    time: '日',
+    title: '开场',
+    line: 1,
+    formation: '对峙',
+    voiceOnly: [],
+    actors: cast.map((p) => (typeof p === 'string' ? { name: p } : p)),
     ...patch
   };
 }
@@ -18,7 +26,7 @@ const centered = { humanCenter: true };
 function faces(actor: BlockingActorInput, target: BlockingActorInput): void {
   const dx = target.x! - actor.x!;
   const dy = target.y! - actor.y!;
-  const angle = actor.angle! * Math.PI / 180;
+  const angle = (actor.angle! * Math.PI) / 180;
   const alignment = (Math.sin(angle) * dx + Math.cos(angle) * dy) / Math.hypot(dx, dy);
   assert.ok(alignment > 0.9999, `${actor.name} should face ${target.name}`);
 }
@@ -64,7 +72,9 @@ test('odd and even groups balance around the on-screen focus or lead with clear 
 });
 
 test('preserves explicit angles and gaze, and prefers a reciprocal scene partner', () => {
-  const raw = shot([{ name: '甲', angle: 0 }, { name: '乙', face: '丙' }, '丙', { name: '丁', face: '甲' }], { focus: '丙' });
+  const raw = shot([{ name: '甲', angle: 0 }, { name: '乙', face: '丙' }, '丙', { name: '丁', face: '甲' }], {
+    focus: '丙'
+  });
   const [a, b, c, d] = arrangeFormation(raw, '甲', undefined, centered).actors;
   assert.equal(a!.angle, 0);
   faces(b!, c!);

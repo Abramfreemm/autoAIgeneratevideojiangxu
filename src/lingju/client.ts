@@ -1,9 +1,4 @@
-import type {
-  CatalogAsset,
-  LingjuProjectSummary,
-  LingjuSnippet,
-  VideoModelSpec
-} from '../shared/types.ts';
+import type { CatalogAsset, LingjuProjectSummary, LingjuSnippet, VideoModelSpec } from '../shared/types.ts';
 import { JiangxuError, redactSecrets } from '../shared/errors.ts';
 import { LINGJU_SERVERS } from '../shared/media-domains.ts';
 import { normalizeCloudAsset, type RawCloudAssetRecord } from '../core/asset-matcher.ts';
@@ -59,7 +54,9 @@ function normalizeCollection(body: unknown): { items: Record<string, unknown>[];
     return { items: value.filter((x) => x && typeof x === 'object') as Record<string, unknown>[], total: value.length };
   }
   const list = value.list ?? value.records ?? value.items ?? value.rows ?? [];
-  const items = Array.isArray(list) ? (list.filter((x) => x && typeof x === 'object') as Record<string, unknown>[]) : [];
+  const items = Array.isArray(list)
+    ? (list.filter((x) => x && typeof x === 'object') as Record<string, unknown>[])
+    : [];
   return {
     items,
     total: Number.isFinite(Number(value.total ?? value.count)) ? Number(value.total ?? value.count) : items.length
@@ -132,15 +129,13 @@ export class LingjuClient {
         signal
       });
     } catch (err) {
-      throw new JiangxuError(
-        'PLATFORM_TRANSPORT_ERROR',
-        '灵矩接口网络请求失败或超时',
-        { path, method },
-        err
-      );
+      throw new JiangxuError('PLATFORM_TRANSPORT_ERROR', '灵矩接口网络请求失败或超时', { path, method }, err);
     }
     if (response.status >= 300 && response.status < 400) {
-      throw new JiangxuError('PLATFORM_TRANSPORT_ERROR', '灵矩接口返回重定向，已拒绝跟随', { path, status: response.status });
+      throw new JiangxuError('PLATFORM_TRANSPORT_ERROR', '灵矩接口返回重定向，已拒绝跟随', {
+        path,
+        status: response.status
+      });
     }
     if (response.status === 401) {
       throw new JiangxuError('LOGIN_REQUIRED', '灵矩登录已失效，请重新登录', { path, status: 401 });
@@ -192,31 +187,31 @@ export class LingjuClient {
     };
   }
 
-  async listProjects(query: { page?: number; perPage?: number; name?: string } = {}): Promise<LingjuProjectListResponse> {
+  async listProjects(
+    query: { page?: number; perPage?: number; name?: string } = {}
+  ): Promise<LingjuProjectListResponse> {
     const page = query.page ?? 1;
     const perPage = query.perPage ?? 100;
     const response = await this.request<unknown>('GET', '/api/project/list', {
       query: { page, per_page: perPage, workflow: 1, name: query.name ?? '' }
     });
     const collection = normalizeCollection(response);
-    const items = collection.items
-      .filter(isManualProject)
-      .map((p): LingjuProjectSummary => {
-        const stat = asObject(p.project_stat);
-        const id = Number(p.id);
-        return {
-          id,
-          name: String(p.name ?? p.title ?? ''),
-          workflow: 1,
-          type: Number(p.type ?? 1),
-          styleType: Number(p.style_type ?? 2),
-          coverUrl: typeof p.cover_url === 'string' ? p.cover_url : undefined,
-          imgCount: Number.isFinite(Number(stat.img_num)) ? Number(stat.img_num) : undefined,
-          videoCount: Number.isFinite(Number(stat.video_num)) ? Number(stat.video_num) : undefined,
-          updatedAt: typeof p.updated_at === 'string' ? p.updated_at : undefined,
-          workbenchUrl: workbenchOriginFor(this.baseUrl)
-        };
-      });
+    const items = collection.items.filter(isManualProject).map((p): LingjuProjectSummary => {
+      const stat = asObject(p.project_stat);
+      const id = Number(p.id);
+      return {
+        id,
+        name: String(p.name ?? p.title ?? ''),
+        workflow: 1,
+        type: Number(p.type ?? 1),
+        styleType: Number(p.style_type ?? 2),
+        coverUrl: typeof p.cover_url === 'string' ? p.cover_url : undefined,
+        imgCount: Number.isFinite(Number(stat.img_num)) ? Number(stat.img_num) : undefined,
+        videoCount: Number.isFinite(Number(stat.video_num)) ? Number(stat.video_num) : undefined,
+        updatedAt: typeof p.updated_at === 'string' ? p.updated_at : undefined,
+        workbenchUrl: workbenchOriginFor(this.baseUrl)
+      };
+    });
     return { items, total: collection.total };
   }
 
@@ -422,9 +417,7 @@ export class LingjuClient {
       bind_type: bindType,
       [mediaType === 'image' ? 'image_url' : 'video_url']: mediaUrl
     };
-    const detail = asObject(
-      await this.request<unknown>('GET', `/api/${mediaType}AssetBind/detail`, { query })
-    );
+    const detail = asObject(await this.request<unknown>('GET', `/api/${mediaType}AssetBind/detail`, { query }));
     return {
       id: detail.id !== undefined ? String(detail.id) : undefined,
       status: typeof detail.status === 'string' ? detail.status : undefined,
@@ -453,14 +446,13 @@ export class LingjuClient {
     currentPoints: number | null;
     raw: Record<string, unknown>;
   }> {
-    const data = asObject(
-      await this.request<unknown>('POST', '/api/common/points/batchCalculate', { body: items })
-    );
-    const points = (v: unknown) => typeof v === 'number' || (typeof v === 'string' && v.trim()) ? Number(v) : NaN;
+    const data = asObject(await this.request<unknown>('POST', '/api/common/points/batchCalculate', { body: items }));
+    const points = (v: unknown) => (typeof v === 'number' || (typeof v === 'string' && v.trim()) ? Number(v) : NaN);
     const costs = Array.isArray(data.cost_points) ? data.cost_points.map(points) : [];
     const scopes = Array.isArray(data.scope_cost_points)
-      ? data.scope_cost_points.map((s): [number, number] => Array.isArray(s) && s.length === 2
-          ? [points(s[0]), points(s[1])] : [NaN, NaN])
+      ? data.scope_cost_points.map((s): [number, number] =>
+          Array.isArray(s) && s.length === 2 ? [points(s[0]), points(s[1])] : [NaN, NaN]
+        )
       : [];
     const canSubmitRaw = data.can_submit;
     const canSubmit = canSubmitRaw === true || canSubmitRaw === 1 || canSubmitRaw === '1';
@@ -475,9 +467,7 @@ export class LingjuClient {
   }
 
   async submitVideoTask(payload: Record<string, unknown>): Promise<{ taskId: string; raw: Record<string, unknown> }> {
-    const data = asObject(
-      await this.request<unknown>('POST', '/api/clip/submitTask', { body: payload })
-    );
+    const data = asObject(await this.request<unknown>('POST', '/api/clip/submitTask', { body: payload }));
     const taskId = data.task_id ?? data.id ?? data.taskId;
     return {
       taskId: taskId !== undefined ? String(taskId) : '',
@@ -485,7 +475,11 @@ export class LingjuClient {
     };
   }
 
-  async listClipVideos(projectId: number, snippetId: number, query: { name?: string; page?: number; perPage?: number } = {}): Promise<{
+  async listClipVideos(
+    projectId: number,
+    snippetId: number,
+    query: { name?: string; page?: number; perPage?: number } = {}
+  ): Promise<{
     items: Array<{
       id: string;
       name: string;
@@ -534,7 +528,10 @@ export class LingjuClient {
     return { total, items };
   }
 
-  async getTaskErrorInfo(projectId: number, taskId: string): Promise<{ errorMessage: string; raw: Record<string, unknown> }> {
+  async getTaskErrorInfo(
+    projectId: number,
+    taskId: string
+  ): Promise<{ errorMessage: string; raw: Record<string, unknown> }> {
     const data = asObject(
       await this.request<unknown>('GET', '/api/task/errorInfo', {
         query: { project_id: projectId, id: taskId }
@@ -551,7 +548,10 @@ export class LingjuClient {
     return { errorMessage, raw: data };
   }
 
-  async getTaskDetail(projectId: number, taskId: string): Promise<{
+  async getTaskDetail(
+    projectId: number,
+    taskId: string
+  ): Promise<{
     id: string;
     projectId?: number;
     name: string;
@@ -585,11 +585,12 @@ export class LingjuClient {
       failed: 'failed',
       error: 'failed'
     };
-    let url = typeof detail.url === 'string'
-      ? detail.url
-      : typeof detail.video_url === 'string'
-        ? detail.video_url
-        : asObject(detail.result).url;
+    let url =
+      typeof detail.url === 'string'
+        ? detail.url
+        : typeof detail.video_url === 'string'
+          ? detail.video_url
+          : asObject(detail.result).url;
     if (!url && statusMap[rawStatus] === 'succeeded') {
       const snippetId = Number(asObject(detail.post_params).snippet_id ?? detail.snippet_id ?? 0);
       if (snippetId > 0) {

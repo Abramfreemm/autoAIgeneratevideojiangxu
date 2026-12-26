@@ -139,9 +139,7 @@ export class LingjuUploader {
 
     const key = `${tokenCfg.keyPrefix}images/${randomUUID().replaceAll('-', '')}${format.extension}`;
     if (parsedToken && parsedToken.scopeKey) {
-      const inScope = parsedToken.isPrefixalScope
-        ? key.startsWith(parsedToken.scopeKey)
-        : key === parsedToken.scopeKey;
+      const inScope = parsedToken.isPrefixalScope ? key.startsWith(parsedToken.scopeKey) : key === parsedToken.scopeKey;
       if (!inScope && !parsedToken.insertOnly) {
         throw new JiangxuError('PLATFORM_API_ERROR', '上传对象键不在七牛凭证允许的范围内');
       }

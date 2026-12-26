@@ -103,9 +103,7 @@ test('DP segmenter preserves all dialogue text and splits long sequences cleanly
   const preplan = runBlockingPreplan(script, { lead: '甲', main: ['甲', '乙'] });
   const groups = segmentSceneWithDP(preplan.stages, 8);
   assert.ok(groups.length >= 1);
-  const combined = groups
-    .flatMap((g) => g.units.map((u) => u.text))
-    .join('');
+  const combined = groups.flatMap((g) => g.units.map((u) => u.text)).join('');
   assert.equal(combined, preplan.stages[0]!.body.map(([, t]) => t).join(''));
   assert.ok(estimateLineSeconds('甲：你好') > 0);
 });

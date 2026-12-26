@@ -11,8 +11,7 @@ import {
 } from '../../src/core/model-resolver.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const fixture = async (name: string) =>
-  JSON.parse(await readFile(resolve(here, '../fixtures', name), 'utf8'));
+const fixture = async (name: string) => JSON.parse(await readFile(resolve(here, '../fixtures', name), 'utf8'));
 
 test('contract: real Lingju Happy Wan model form_config produces valid points estimate payload', async () => {
   const snapshot = await fixture('models-live-snapshot.json');

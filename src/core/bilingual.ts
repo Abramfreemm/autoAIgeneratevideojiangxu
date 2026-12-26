@@ -7,7 +7,7 @@ export function containsCjk(text: string): boolean {
 export function isDialogueText(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
-  if (/^[△▲【\[]/.test(trimmed)) return false;
+  if (/^[△▲【[]/.test(trimmed)) return false;
   return /^[^：:]{1,60}[：:]\s*\S/.test(trimmed);
 }
 
@@ -95,7 +95,11 @@ function inferHeuristicTone(utterance: string): string {
   if (hasExcl) return '语气强烈';
   if (hasQ) return '语调上扬';
   if (hasEllipsis) return '语速放慢，尾音停顿';
-  const words = utterance.replace(/[^A-Za-z'\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const words = utterance
+    .replace(/[^A-Za-z'\s]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
   if (words.length > 0 && words.length <= 3) return '简短有力';
   return '语速平稳';
 }
@@ -177,7 +181,7 @@ export function formatEnglishDialogue(enLine: string, zhLine?: string): string {
   const utteranceRaw = match[3]!.trim();
   const utterance = stripQuotes(utteranceRaw);
 
-  const zhSpeaker = zhLine ? /^([^（(：:]+)/.exec(zhLine.trim())?.[1] ?? '' : '';
+  const zhSpeaker = zhLine ? (/^([^（(：:]+)/.exec(zhLine.trim())?.[1] ?? '') : '';
   const voiceTag = normalizeVoiceTag(paren, zhSpeaker);
   const zhTone = extractChineseTone(zhLine);
   const enTone = zhTone ? '' : translateEnglishTone(paren);

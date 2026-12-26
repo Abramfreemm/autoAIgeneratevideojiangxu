@@ -26,28 +26,40 @@ function createWatch() {
   let observer: IntersectionObserver | undefined;
   return (el: Element, notify: (near: boolean) => void) => {
     if (typeof IntersectionObserver === 'undefined') return; // keyboard / pointer fallback below
-    observer ??= new IntersectionObserver(entries => {
-      for (const entry of entries) listeners.get(entry.target)?.(entry.isIntersecting);
-    }, { rootMargin: '64px' });
+    observer ??= new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) listeners.get(entry.target)?.(entry.isIntersecting);
+      },
+      { rootMargin: '64px' }
+    );
     listeners.set(el, notify);
     observer.observe(el);
     return () => {
       listeners.delete(el);
       observer?.unobserve(el);
-      if (!listeners.size) { observer?.disconnect(); observer = undefined; }
+      if (!listeners.size) {
+        observer?.disconnect();
+        observer = undefined;
+      }
     };
   };
 }
-const Context = React.createContext<(Omit<ThumbnailProviderProps, 'children'> & {
-  cache: ThumbCache; watch: ReturnType<typeof createWatch>;
-}) | null>(null);
+const Context = React.createContext<
+  | (Omit<ThumbnailProviderProps, 'children'> & {
+      cache: ThumbCache;
+      watch: ReturnType<typeof createWatch>;
+    })
+  | null
+>(null);
 
 export function ThumbnailProvider({ workspace, revision, visible, call, lang, children }: ThumbnailProviderProps) {
   const cache = React.useMemo(() => new ThumbCache(), [workspace, revision, call]);
   const watch = React.useMemo(createWatch, []);
   React.useEffect(() => () => cache.clear(), [cache]);
-  const value = React.useMemo(() => ({ workspace, revision, visible, call, lang, cache, watch }),
-    [workspace, revision, visible, call, lang, cache, watch]);
+  const value = React.useMemo(
+    () => ({ workspace, revision, visible, call, lang, cache, watch }),
+    [workspace, revision, visible, call, lang, cache, watch]
+  );
   return h(Context.Provider, { value }, children);
 }
 
@@ -62,15 +74,25 @@ function loadImage(src: string, signal: AbortSignal): Promise<HTMLImageElement> 
       image.onload = image.onerror = null;
       signal.removeEventListener('abort', abort);
     };
-    const abort = () => { cleanup(); image.removeAttribute('src'); reject(signal.reason); };
+    const abort = () => {
+      cleanup();
+      image.removeAttribute('src');
+      reject(signal.reason);
+    };
     signal.addEventListener('abort', abort, { once: true });
-    image.onload = () => { cleanup(); resolve(image); };
-    image.onerror = () => { cleanup(); reject(new Error('Image unavailable')); };
+    image.onload = () => {
+      cleanup();
+      resolve(image);
+    };
+    image.onerror = () => {
+      cleanup();
+      reject(new Error('Image unavailable'));
+    };
     image.src = src;
   });
 }
 
-async function makeThumb(src: string, signal: AbortSignal, longEdge:number): Promise<string> {
+async function makeThumb(src: string, signal: AbortSignal, longEdge: number): Promise<string> {
   const image = await loadImage(src, signal);
   signal.throwIfAborted();
   // Remote files stay on the browser's native image path. Never draw a CDN image to a canvas.
@@ -86,19 +108,24 @@ async function makeThumb(src: string, signal: AbortSignal, longEdge:number): Pro
   let bitmap: ImageBitmap | undefined;
   try {
     if (typeof createImageBitmap === 'function') {
-      bitmap = await createImageBitmap(image, { resizeWidth: canvas.width, resizeHeight: canvas.height, resizeQuality: 'high' })
-        .catch(() => undefined);
+      bitmap = await createImageBitmap(image, {
+        resizeWidth: canvas.width,
+        resizeHeight: canvas.height,
+        resizeQuality: 'high'
+      }).catch(() => undefined);
     }
     signal.throwIfAborted();
     ctx.drawImage(bitmap ?? image, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/webp', 0.84);
-  } finally { bitmap?.close(); }
+  } finally {
+    bitmap?.close();
+  }
 }
 
-export function AssetThumb({ asset, alt, onOpen, className, monitor=false }: AssetThumbProps) {
+export function AssetThumb({ asset, alt, onOpen, className, monitor = false }: AssetThumbProps) {
   const context = React.useContext(Context);
   const { localPath, url } = asset;
-  const key = (monitor?'monitor:':'thumb:')+thumbKey(asset);
+  const key = (monitor ? 'monitor:' : 'thumb:') + thumbKey(asset);
   const button = React.useRef<HTMLButtonElement>(null);
   const [near, setNear] = React.useState(false);
   const [attempt, retry] = React.useReducer((n: number) => n + 1, 0);
@@ -106,7 +133,10 @@ export function AssetThumb({ asset, alt, onOpen, className, monitor=false }: Ass
   const { visible, workspace, call, cache, lang, watch } = context ?? {};
   React.useEffect(() => {
     const el = button.current;
-    if (!visible || !el || !watch) { setNear(false); return; }
+    if (!visible || !el || !watch) {
+      setNear(false);
+      return;
+    }
     return watch(el, setNear);
   }, [visible, watch]);
   const requestOnFocus = typeof IntersectionObserver === 'undefined' ? () => setNear(true) : undefined;
@@ -116,10 +146,14 @@ export function AssetThumb({ asset, alt, onOpen, className, monitor=false }: Ass
       setResult(undefined);
       return;
     }
-    return cache.subscribe(key, async signal => {
-      const src = await readImageSource({ localPath, url }, workspace, call, signal);
-      return makeThumb(src, signal, monitor?1440:384);
-    }, src => setResult({ key, cache, src }));
+    return cache.subscribe(
+      key,
+      async (signal) => {
+        const src = await readImageSource({ localPath, url }, workspace, call, signal);
+        return makeThumb(src, signal, monitor ? 1440 : 384);
+      },
+      (src) => setResult({ key, cache, src })
+    );
   }, [visible, near, workspace, call, cache, key, localPath, url, monitor, attempt]);
 
   const src = visible && near && result?.cache === cache && result?.key === key ? result.src : undefined;
@@ -127,19 +161,47 @@ export function AssetThumb({ asset, alt, onOpen, className, monitor=false }: Ass
   const i = lang === 'en' ? 1 : 0;
   const label = alt || asset.label;
   const title = `${failed ? labels.imageRetry[i] : labels.show[i]} · ${label}`;
-  return h('button', {
-    type: 'button', ref: button, className: `jx-thumb${className ? ` ${className}` : ''}`,
-    'aria-label': title, title: failed ? `${labels.broken[i]} ${title}` : title,
-    'aria-busy': near && src === undefined, 'aria-haspopup': failed ? undefined : 'dialog',
-    onFocus: requestOnFocus, onPointerEnter: requestOnFocus,
-    onClick: failed ? () => { setResult(undefined); retry(); } : onOpen
-  }, src ? h('img', {
-    key, alt: label, referrerPolicy: 'no-referrer', decoding: 'async', src,
-    onError: () => { cache?.invalidate(key); if (cache) setResult({ key, cache, src: null }); }
-  }) : h('span', {
-    className: failed ? 'jx-thumb-retry' : 'jx-thumb-wait',
-    title: failed ? labels.imageRetry[i] : labels.imageLoading[i], 'aria-hidden': true
-  }, failed ? '↻' : null));
+  return h(
+    'button',
+    {
+      type: 'button',
+      ref: button,
+      className: `jx-thumb${className ? ` ${className}` : ''}`,
+      'aria-label': title,
+      title: failed ? `${labels.broken[i]} ${title}` : title,
+      'aria-busy': near && src === undefined,
+      'aria-haspopup': failed ? undefined : 'dialog',
+      onFocus: requestOnFocus,
+      onPointerEnter: requestOnFocus,
+      onClick: failed
+        ? () => {
+            setResult(undefined);
+            retry();
+          }
+        : onOpen
+    },
+    src
+      ? h('img', {
+          key,
+          alt: label,
+          referrerPolicy: 'no-referrer',
+          decoding: 'async',
+          src,
+          onError: () => {
+            cache?.invalidate(key);
+            if (cache) setResult({ key, cache, src: null });
+          }
+        })
+      : h(
+          'span',
+          {
+            className: failed ? 'jx-thumb-retry' : 'jx-thumb-wait',
+            title: failed ? labels.imageRetry[i] : labels.imageLoading[i],
+            'aria-hidden': true
+          },
+          failed ? '↻' : null
+        )
+  );
 }
 
 export const THUMB_CSS = `

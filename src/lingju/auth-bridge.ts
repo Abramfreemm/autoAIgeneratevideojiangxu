@@ -80,7 +80,13 @@ export class LingjuAuthBridge {
     const baseUrl = resolveServerBaseUrl(server);
     const workbenchUrl = LINGJU_SERVERS[server].workbenchUrl;
     if (!this.credentials) {
-      return { connected: false, server, baseUrl, workbenchUrl, message: '宿主凭据服务不可用，请确认已启用灵矩账号插件' };
+      return {
+        connected: false,
+        server,
+        baseUrl,
+        workbenchUrl,
+        message: '宿主凭据服务不可用，请确认已启用灵矩账号插件'
+      };
     }
     const keys = officialLingjuCredentialKeys(baseUrl);
     let record: CredentialRecordLike | undefined;
@@ -110,9 +116,7 @@ export class LingjuAuthBridge {
     const accountName = typeof payload.accountName === 'string' ? payload.accountName : undefined;
     const accountKey = createHash('sha256')
       .update(
-        payload.protocol === 'dshagent-v1'
-          ? JSON.stringify([baseUrl, accountName ?? ''])
-          : baseUrl + (accountId ?? '')
+        payload.protocol === 'dshagent-v1' ? JSON.stringify([baseUrl, accountName ?? '']) : baseUrl + (accountId ?? '')
       )
       .digest('hex')
       .slice(0, 16);
@@ -144,7 +148,9 @@ export class LingjuAuthBridge {
     };
   }
 
-  async assertSession(): Promise<ResolvedLingjuSession & { token: string; accountKey: string; accountName: string; accountId: string }> {
+  async assertSession(): Promise<
+    ResolvedLingjuSession & { token: string; accountKey: string; accountName: string; accountId: string }
+  > {
     const s = await this.resolveSession();
     if (!s.connected || !s.token) {
       throw new JiangxuError('LOGIN_REQUIRED', s.message || '请先登录灵矩账号');

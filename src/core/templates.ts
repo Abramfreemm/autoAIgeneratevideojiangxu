@@ -14,7 +14,8 @@ const DEFAULT_FALLBACK_TEMPLATES: PromptTemplate[] = [
     name: 'AI国内仿真人（写实竖屏 9:16）',
     version: 1,
     aspectRatio: '9:16',
-    description: '面向国内写实真人短剧：中文对白、国内实景与东亚真人面孔，使用统一的新版短剧分镜/表演/画面/声音提示词前缀。',
+    description:
+      '面向国内写实真人短剧：中文对白、国内实景与东亚真人面孔，使用统一的新版短剧分镜/表演/画面/声音提示词前缀。',
     dialogueLanguage: 'zh',
     referenceSyntax: 'default',
     promptLayout: 'standard',
@@ -25,7 +26,8 @@ const DEFAULT_FALLBACK_TEMPLATES: PromptTemplate[] = [
     name: 'AI海外仿真人（写实竖屏 9:16）',
     version: 1,
     aspectRatio: '9:16',
-    description: '面向海外写实真人短剧：仅使用英文台词并自动附中文语气括号描述、@图N 参考图说明、海外人物与实景，使用统一的新版短剧分镜/表演/画面/声音提示词前缀。',
+    description:
+      '面向海外写实真人短剧：仅使用英文台词并自动附中文语气括号描述、@图N 参考图说明、海外人物与实景，使用统一的新版短剧分镜/表演/画面/声音提示词前缀。',
     dialogueLanguage: 'en',
     referenceSyntax: '@图',
     promptLayout: 'standard',

@@ -13,11 +13,28 @@ const webm = Buffer.from('1a45dfa3894282847765626d', 'hex');
 
 function job(requestId: string, patch: Partial<VideoJobRecord> = {}): VideoJobRecord {
   return {
-    requestId, ownerScope: 'owner', projectId: 7, snippetId: 1, snippetName: '第1集',
-    shotId: '1-2', episode: 1, segmentNo: 2, scene: '1-1', lineage: 'lineage', fingerprint: 'fp',
-    modelCode: 'test', duration: 10, prompt: 'test', referenceUrls: [], costPoints: 1,
-    taskId: `task-${requestId}`, status: 'succeeded', createdAt: 1, updatedAt: 1,
-    videoUrl: `https://qcdn.818watch.com/${requestId}?sign=private`, ...patch
+    requestId,
+    ownerScope: 'owner',
+    projectId: 7,
+    snippetId: 1,
+    snippetName: '第1集',
+    shotId: '1-2',
+    episode: 1,
+    segmentNo: 2,
+    scene: '1-1',
+    lineage: 'lineage',
+    fingerprint: 'fp',
+    modelCode: 'test',
+    duration: 10,
+    prompt: 'test',
+    referenceUrls: [],
+    costPoints: 1,
+    taskId: `task-${requestId}`,
+    status: 'succeeded',
+    createdAt: 1,
+    updatedAt: 1,
+    videoUrl: `https://qcdn.818watch.com/${requestId}?sign=private`,
+    ...patch
   };
 }
 
@@ -38,13 +55,16 @@ async function fixture(t: TestContext) {
     assert.equal(init?.credentials, 'omit');
     assert.equal(init?.headers, undefined);
     assert.ok(init?.signal);
-    return new Response(new ReadableStream({
-      start(controller) {
-        controller.enqueue(mp4.subarray(0, 5));
-        controller.enqueue(mp4.subarray(5));
-        controller.close();
-      }
-    }), { headers: { 'content-length': String(mp4.length) } });
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(mp4.subarray(0, 5));
+          controller.enqueue(mp4.subarray(5));
+          controller.close();
+        }
+      }),
+      { headers: { 'content-length': String(mp4.length) } }
+    );
   };
   const opts = { workspaceRoot, repository, outputDir: '匠序/成片', fetchImpl };
   const episodeDir = join(workspaceRoot, opts.outputDir, '第1集');
@@ -55,11 +75,19 @@ test('only fetch successful jobs with URLs; persist by request without changing 
   const { opts, calls, repoDir } = await fixture(t);
   const good = job('one', { downloadedPath: '尾帧.png', tailFrameAssetName: 'tail' });
   await opts.repository.upsertJob(good);
-  const jobs = [job('pending', { status: 'pending' }), job('failed', { status: 'failed' }),
-    job('missing', { videoUrl: undefined }), good, good];
+  const jobs = [
+    job('pending', { status: 'pending' }),
+    job('failed', { status: 'failed' }),
+    job('missing', { videoUrl: undefined }),
+    good,
+    good
+  ];
   const report = await downloadFinishedVideos({ ...opts, jobs });
   assert.deepEqual([report.downloaded, report.skipped, report.failed], [1, 4, 0]);
-  assert.deepEqual(report.items.map((i) => i.status), ['skipped', 'skipped', 'skipped', 'downloaded', 'skipped']);
+  assert.deepEqual(
+    report.items.map((i) => i.status),
+    ['skipped', 'skipped', 'skipped', 'downloaded', 'skipped']
+  );
   assert.deepEqual(calls, [good.videoUrl]);
   const path = report.items[3]!.relativePath!;
   assert.match(path, /^匠序\/成片\/第1集\/1-2-任务task-one-.+\.mp4$/);
@@ -97,8 +125,12 @@ test('legacy shared 成片 path is never a version receipt; isolate requests, ep
   const videoLocalPath = '1-2-成片.mp4';
   const legacy = join(opts.workspaceRoot, videoLocalPath);
   await writeFile(legacy, mov);
-  const jobs = [job('a', { videoLocalPath }), job('b', { videoLocalPath }),
-    job('c', { taskId: 'task-b', videoLocalPath }), job('d', { episode: 2, taskId: '../:*', shotId: '..\\x/y' })];
+  const jobs = [
+    job('a', { videoLocalPath }),
+    job('b', { videoLocalPath }),
+    job('c', { taskId: 'task-b', videoLocalPath }),
+    job('d', { episode: 2, taskId: '../:*', shotId: '..\\x/y' })
+  ];
   const report = await downloadFinishedVideos({ ...opts, jobs });
   assert.equal(report.downloaded, 4);
   const paths = report.items.map((item) => item.relativePath!);
@@ -112,22 +144,36 @@ test('legacy shared 成片 path is never a version receipt; isolate requests, ep
 
 test('reject untrusted and redirected responses without disclosing signed URLs; detect actual video extensions', async (t) => {
   const { opts } = await fixture(t);
-  const jobs = [job('bad', { videoUrl: 'https://qcdn.818watch.com.evil.example/a' }),
-    job('creds', { videoUrl: 'https://user:private@qcdn.818watch.com/a' }), job('redirect'),
-    job('followed'), job('error'), job('mov', { videoUrl: 'https://extra.example/test.mp4' }), job('webm')];
+  const jobs = [
+    job('bad', { videoUrl: 'https://qcdn.818watch.com.evil.example/a' }),
+    job('creds', { videoUrl: 'https://user:private@qcdn.818watch.com/a' }),
+    job('redirect'),
+    job('followed'),
+    job('error'),
+    job('mov', { videoUrl: 'https://extra.example/test.mp4' }),
+    job('webm')
+  ];
   const calls: string[] = [];
   const fetchImpl: typeof fetch = async (input) => {
     calls.push(String(input));
     switch (calls.length) {
-      case 1: return Response.redirect('https://evil.example');
-      case 2: return Object.defineProperty(new Response(mp4), 'redirected', { value: true });
-      case 3: throw new Error(String(input));
-      case 4: return new Response(mov);
-      default: return new Response(webm);
+      case 1:
+        return Response.redirect('https://evil.example');
+      case 2:
+        return Object.defineProperty(new Response(mp4), 'redirected', { value: true });
+      case 3:
+        throw new Error(String(input));
+      case 4:
+        return new Response(mov);
+      default:
+        return new Response(webm);
     }
   };
   const report = await downloadFinishedVideos({ ...opts, jobs, fetchImpl, extraAllowedHosts: ['extra.example'] });
-  assert.deepEqual(calls, jobs.slice(2).map((j) => j.videoUrl));
+  assert.deepEqual(
+    calls,
+    jobs.slice(2).map((j) => j.videoUrl)
+  );
   assert.deepEqual([report.downloaded, report.failed, report.skipped], [2, 5, 0]);
   assert.doesNotMatch(JSON.stringify(report), /private|https:/);
   assert.match(report.items[5]!.relativePath!, /\.mov$/);
@@ -138,21 +184,32 @@ test('invalid headers, incomplete, oversized or interrupted responses leave no f
   const { opts, episodeDir } = await fixture(t);
   const responses = [
     new Response('<html>not video</html>', { headers: { 'content-type': 'video/mp4' } }),
-    new Response(Buffer.from('0000ftypM4A ')), new Response(Buffer.from('0000ftypavif')),
-    new Response(mp4.subarray(0, 8)), new Response(null), new Response(mp4, { status: 206 }),
+    new Response(Buffer.from('0000ftypM4A ')),
+    new Response(Buffer.from('0000ftypavif')),
+    new Response(mp4.subarray(0, 8)),
+    new Response(null),
+    new Response(mp4, { status: 206 }),
     new Response(mp4, { headers: { 'content-length': '536870913' } }),
     new Response(mp4, { headers: { 'content-length': '999' } }),
-    new Response(new ReadableStream({
-      start(c) { c.enqueue(mp4); },
-      pull(c) { c.error(new Error('interrupted')); }
-    })),
+    new Response(
+      new ReadableStream({
+        start(c) {
+          c.enqueue(mp4);
+        },
+        pull(c) {
+          c.error(new Error('interrupted'));
+        }
+      })
+    ),
     // Exercise the streaming limit without allocating or writing 512 MiB.
-    new Response(new ReadableStream({
-      start(c) {
-        c.enqueue(Object.defineProperty(new Uint8Array(mp4), 'byteLength', { value: 536870913 }));
-        c.close();
-      }
-    }))
+    new Response(
+      new ReadableStream({
+        start(c) {
+          c.enqueue(Object.defineProperty(new Uint8Array(mp4), 'byteLength', { value: 536870913 }));
+          c.close();
+        }
+      })
+    )
   ];
   const jobs = responses.map((_, i) => job(String(i)));
   const report = await downloadFinishedVideos({ ...opts, jobs, fetchImpl: async () => responses.shift()! });
@@ -183,14 +240,25 @@ test('aborting stalled response cancels the stream, removes partials and prevent
   const controller = new AbortController();
   let calls = 0;
   let cancelled = false;
-  const report = await downloadFinishedVideos({ ...opts, jobs: [job('a'), job('b')], signal: controller.signal,
+  const report = await downloadFinishedVideos({
+    ...opts,
+    jobs: [job('a'), job('b')],
+    signal: controller.signal,
     fetchImpl: async () => {
       calls++;
-      return new Response(new ReadableStream({
-        start(c) { c.enqueue(mp4); },
-        pull() { controller.abort(); },
-        cancel() { cancelled = true; }
-      }));
+      return new Response(
+        new ReadableStream({
+          start(c) {
+            c.enqueue(mp4);
+          },
+          pull() {
+            controller.abort();
+          },
+          cancel() {
+            cancelled = true;
+          }
+        })
+      );
     }
   });
   assert.equal(report.failed, 2);
@@ -208,10 +276,14 @@ test('a per-item timeout does not abort the following download', async (t) => {
     durations.push(ms);
     return durations.length === 1 ? timeout.signal : new AbortController().signal;
   });
-  const report = await downloadFinishedVideos({ ...opts, jobs: [job('a'), job('b')], fetchImpl: async () => {
-    if (durations.length === 1) timeout.abort();
-    return new Response(mp4);
-  } });
+  const report = await downloadFinishedVideos({
+    ...opts,
+    jobs: [job('a'), job('b')],
+    fetchImpl: async () => {
+      if (durations.length === 1) timeout.abort();
+      return new Response(mp4);
+    }
+  });
   assert.deepEqual(durations, [120_000, 120_000]);
   assert.match(report.items[0]!.error!, /超时/);
   assert.equal(report.downloaded, 1);
@@ -235,10 +307,30 @@ test('disk write and repository errors are isolated and only new files are clean
   const probe = await open(join(opts.workspaceRoot, 'probe'), 'wx');
   const proto = Object.getPrototypeOf(probe);
   await probe.close();
-  t.mock.method(proto, 'writeFile', async () => { throw new Error('ENOSPC'); }, { times: 1 });
-  t.mock.method(opts.repository, 'upsertJob', async () => { throw new Error('cannot persist'); }, { times: 1 });
+  t.mock.method(
+    proto,
+    'writeFile',
+    async () => {
+      throw new Error('ENOSPC');
+    },
+    { times: 1 }
+  );
+  t.mock.method(
+    opts.repository,
+    'upsertJob',
+    async () => {
+      throw new Error('cannot persist');
+    },
+    { times: 1 }
+  );
   const report = await downloadFinishedVideos({ ...opts, jobs: [job('disk'), job('repo'), job('good')] });
-  assert.deepEqual(report.items.map((i) => i.status), ['failed', 'failed', 'downloaded']);
+  assert.deepEqual(
+    report.items.map((i) => i.status),
+    ['failed', 'failed', 'downloaded']
+  );
   assert.deepEqual(await readdir(episodeDir), [report.items[2]!.relativePath!.split('/').at(-1)]);
-  assert.deepEqual(opts.repository.listJobsByOwner('owner').map((j) => j.requestId), ['good']);
+  assert.deepEqual(
+    opts.repository.listJobsByOwner('owner').map((j) => j.requestId),
+    ['good']
+  );
 });

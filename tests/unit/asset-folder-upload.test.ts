@@ -13,10 +13,7 @@ const PNG_BYTES = Buffer.concat([
   Buffer.from([0, 0, 0, 13, 73, 72, 68, 82])
 ]);
 
-const JPEG_BYTES = Buffer.concat([
-  Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
-  Buffer.alloc(16, 0)
-]);
+const JPEG_BYTES = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(16, 0)]);
 
 test('inferAssetKind supports Chinese/English kind folders and filename prefixes', () => {
   assert.equal(inferAssetKind('人物/林岚｜黑衣.png').kind, 'character');
@@ -73,7 +70,12 @@ test('LingjuClient.submitUploadedAsset sends official upload payload for each ca
     fetchImpl: fakeFetch
   });
 
-  const expected: Array<{ kind: 'character' | 'scene' | 'item' | 'reference'; endpoint: string; scene: number; source: number }> = [
+  const expected: Array<{
+    kind: 'character' | 'scene' | 'item' | 'reference';
+    endpoint: string;
+    scene: number;
+    source: number;
+  }> = [
     { kind: 'character', endpoint: 'character', scene: 2, source: 201 },
     { kind: 'scene', endpoint: 'scene', scene: 3, source: 301 },
     { kind: 'item', endpoint: 'item', scene: 4, source: 401 },

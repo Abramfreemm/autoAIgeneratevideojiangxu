@@ -12,20 +12,13 @@ function toChineseNumeral(n: number): string {
   return String(n);
 }
 
-function resolveReferenceTagMode(
-  template: PromptTemplate,
-  modelCode: string
-): 'at_figure' | 'at_image' | 'cn' {
+function resolveReferenceTagMode(template: PromptTemplate, modelCode: string): 'at_figure' | 'at_image' | 'cn' {
   if (template.referenceSyntax === '@图') return 'at_figure';
   if (template.referenceSyntax === '@图片') return 'at_image';
   return usesAtImageSyntax(modelCode) ? 'at_image' : 'cn';
 }
 
-function describeReference(
-  ref: ResolvedReference,
-  index1Based: number,
-  mode: 'at_figure' | 'at_image' | 'cn'
-): string {
+function describeReference(ref: ResolvedReference, index1Based: number, mode: 'at_figure' | 'at_image' | 'cn'): string {
   const tag =
     mode === 'at_figure'
       ? `@图${index1Based}`
@@ -33,8 +26,8 @@ function describeReference(
         ? `@图片${index1Based}`
         : `图${toChineseNumeral(index1Based)}`;
   if (ref.kind === 'character') {
-    const insert=ref.slotKey.match(/（闪回(\d+)）$/)?.[1];
-    if(insert) return `${tag}仅用于闪回${insert}（闪切${insert}）中的${ref.name}，不作为现实场景入画依据`;
+    const insert = ref.slotKey.match(/（闪回(\d+)）$/)?.[1];
+    if (insert) return `${tag}仅用于闪回${insert}（闪切${insert}）中的${ref.name}，不作为现实场景入画依据`;
     return `${tag}为${ref.name}人物形象参考${ref.state ? `（${ref.state}）` : ''}`;
   }
   if (ref.kind === 'scene') {
@@ -53,14 +46,13 @@ function describeReference(
 }
 
 function cleanActionText(text: string): string {
-  return text.replace(/^[△▲\s]+/, '').replace(/^【[^】]+】\s*/, '').trim();
+  return text
+    .replace(/^[△▲\s]+/, '')
+    .replace(/^【[^】]+】\s*/, '')
+    .trim();
 }
 
-function inferShotSizeAndCamera(
-  cue: string,
-  action: string,
-  dialogue: string
-): { size: string; camera: string } {
+function inferShotSizeAndCamera(cue: string, action: string, dialogue: string): { size: string; camera: string } {
   const text = `${cue} ${action} ${dialogue}`;
   if (/(?:特写|细节)/.test(cue) || /手指|指节|手部/.test(action)) {
     return {
@@ -124,9 +116,7 @@ export function formatOverseasShotTable(beats: ScriptBeat[]): string {
 export function formatAxisSummary(positions: Record<string, ActorPosition>): string {
   const entries = Object.entries(positions);
   if (entries.length === 0) return '';
-  return entries
-    .map(([name, pos]) => `${name}（${pos.x}，${pos.y}）${pos.pose}`)
-    .join('、');
+  return entries.map(([name, pos]) => `${name}（${pos.x}，${pos.y}）${pos.pose}`).join('、');
 }
 
 export interface CompilePromptInput {
@@ -177,7 +167,10 @@ export function compileShotPrompt(input: CompilePromptInput): CompiledPromptOutp
       voiceLine
     ].filter((line, idx) => idx === 1 || Boolean(line));
 
-    const prefix = prefixParts.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    const prefix = prefixParts
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
     const direction = isOverseasTable
       ? formatOverseasShotTable(input.beats) || input.source.trim()
       : input.source.trim();
@@ -190,10 +183,9 @@ export function compileShotPrompt(input: CompilePromptInput): CompiledPromptOutp
   }
 
   // Flexible mode: supports AI beat-by-beat direction refinement
-  const styleLine = (input.customStyle?.trim() || input.template.body.trim()) + ` ${input.heading}，${input.duration}秒。`;
-  const continuityLine = input.hasPreviousInScene
-    ? '接前段末态，保持持物、视线方向和轴线。'
-    : '先建立空间关系。';
+  const styleLine =
+    (input.customStyle?.trim() || input.template.body.trim()) + ` ${input.heading}，${input.duration}秒。`;
+  const continuityLine = input.hasPreviousInScene ? '接前段末态，保持持物、视线方向和轴线。' : '先建立空间关系。';
 
   const prefix = [
     refGuide,

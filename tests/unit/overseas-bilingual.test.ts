@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runBlockingPreplan } from '../../src/blocking/index.ts';
-import { formatEnglishDialogue, formatOverseasScriptDialogue, isDialogueText, splitBilingualPairs } from '../../src/core/bilingual.ts';
+import {
+  formatEnglishDialogue,
+  formatOverseasScriptDialogue,
+  isDialogueText,
+  splitBilingualPairs
+} from '../../src/core/bilingual.ts';
 import { PromptTemplateRegistry } from '../../src/core/templates.ts';
 import { segmentSceneWithDP } from '../../src/core/segmenter.ts';
 import { compileShotPrompt } from '../../src/core/prompt-compiler.ts';
@@ -16,7 +21,10 @@ test('splitBilingualPairs pairs adjacent CN/EN lines', () => {
     [6, 'GRAY: They call me Leviathan.']
   ];
   const { primary, translations } = splitBilingualPairs(lines);
-  assert.deepEqual(primary.map(([n]) => n), [1, 3, 5]);
+  assert.deepEqual(
+    primary.map(([n]) => n),
+    [1, 3, 5]
+  );
   assert.equal(translations.get(1), 'Characters: GRAY');
   assert.equal(translations.get(3), '△ Gray looks up.');
   assert.equal(translations.get(5), 'GRAY: They call me Leviathan.');
@@ -73,8 +81,28 @@ test('overseas template prints faithful script lines with English OS dialogue an
     heading: '1-2 DAY - INT. DOME ARENA',
     duration: 30,
     references: [
-      { slotKey: '人物·格雷', kind: 'character', name: '格雷', label: '格雷', source: 'cloud', refKey: 'c1', confidence: 'exact', choices: [], locked: false },
-      { slotKey: '场景·穹顶赛场', kind: 'scene', name: '穹顶赛场', label: '穹顶赛场', source: 'cloud', refKey: 's1', confidence: 'exact', choices: [], locked: false }
+      {
+        slotKey: '人物·格雷',
+        kind: 'character',
+        name: '格雷',
+        label: '格雷',
+        source: 'cloud',
+        refKey: 'c1',
+        confidence: 'exact',
+        choices: [],
+        locked: false
+      },
+      {
+        slotKey: '场景·穹顶赛场',
+        kind: 'scene',
+        name: '穹顶赛场',
+        label: '穹顶赛场',
+        source: 'cloud',
+        refKey: 's1',
+        confidence: 'exact',
+        choices: [],
+        locked: false
+      }
     ],
     positions: { 格雷: { x: -1, y: 0, z: 0, angle: 90, pose: '站' } },
     voiceOnly: [],
@@ -89,7 +117,9 @@ test('overseas template prints faithful script lines with English OS dialogue an
   assert.ok(out.prefix.includes('@图2为穹顶赛场场景参考'));
   assert.ok(out.prefix.includes('角色嘴部必须闭合'));
   assert.ok(out.direction.includes('△ 格雷侧身闪开一发热弹。'));
-  assert.ok(out.direction.includes('△格雷VO（压着火、语速慢、尾字咬断）： A few minutes ago, they were laughing at me.'));
+  assert.ok(
+    out.direction.includes('△格雷VO（压着火、语速慢、尾字咬断）： A few minutes ago, they were laughing at me.')
+  );
   assert.ok(out.direction.includes('△达克斯VO（扩音、带笑、故意拖长尾音）： Go on, run. Faster.'));
   assert.ok(!out.direction.includes('就在几分钟前'));
   assert.ok(!out.direction.includes('跑啊'));

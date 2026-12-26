@@ -21,7 +21,13 @@ test('createSnippet resolves the new snippet id by remark when /api/snippet/add 
           data: {
             list: [
               { id: 64193, name: '小匠', remark: '测试', project_id: 9425, status: 1 },
-              { id: 64346, name: '匠序自动制作-68e30bffc796', remark: 'jiangxu:test-marker', project_id: 9425, status: 1 }
+              {
+                id: 64346,
+                name: '匠序自动制作-68e30bffc796',
+                remark: 'jiangxu:test-marker',
+                project_id: 9425,
+                status: 1
+              }
             ],
             total: 2
           }

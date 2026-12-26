@@ -2,31 +2,16 @@ export type LingjuServerId = 'production' | 'test';
 
 export type AssetKind = 'character' | 'scene' | 'item' | 'reference';
 
-export type ReferenceSlotKind =
-  | AssetKind
-  | 'tail_frame'
-  | 'blocking_plate';
+export type ReferenceSlotKind = AssetKind | 'tail_frame' | 'blocking_plate';
 
-export type MatchConfidence =
-  | 'manual'
-  | 'exact'
-  | 'normalized'
-  | 'memory'
-  | 'ambiguous'
-  | 'missing';
+export type MatchConfidence = 'manual' | 'exact' | 'normalized' | 'memory' | 'ambiguous' | 'missing';
 
 export type PlanMode = 'workbench' | 'flexible';
 
 export type SnippetStrategy = 'episode' | 'dedicated';
 
 export type VideoJobStatus =
-  | 'submission_unknown'
-  | 'preparing_references'
-  | 'pending'
-  | 'processing'
-  | 'succeeded'
-  | 'failed'
-  | 'rejected';
+  'submission_unknown' | 'preparing_references' | 'pending' | 'processing' | 'succeeded' | 'failed' | 'rejected';
 
 export interface LingjuConnectionState {
   status: 'connected' | 'login_required' | 'error';
@@ -328,7 +313,7 @@ export interface BlockingStageState {
   before?: Record<string, ActorPosition>;
   transitionLine?: number;
   /** Numbered inserts are scoped to the original script lines, not to segment boundaries. */
-  inserts?:Record<number,{index:number;names:string[]}>;
+  inserts?: Record<number, { index: number; names: string[] }>;
   body: Array<[number, string]>;
   /** English translation lines keyed by the primary Chinese line number (bilingual scripts) */
   translations?: Record<number, string>;
@@ -462,8 +447,8 @@ export interface VideoJobRecord {
 }
 
 export interface StudioViewSnapshot {
-  planningVersion?:2;
-  recent?: Array<{path:string;projectId:number;script:string;shots:number}>;
+  planningVersion?: 2;
+  recent?: Array<{ path: string; projectId: number; script: string; shots: number }>;
   workspaceRoot: string;
   connection: LingjuConnectionState;
   selectedProject?: LingjuProjectSummary;

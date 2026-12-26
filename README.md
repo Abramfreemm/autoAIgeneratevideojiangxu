@@ -35,23 +35,36 @@
 
 ## 开发与构建
 
+需要 Node.js 22.19+（推荐 24）。源码与测试为 TypeScript，宿主端无运行时依赖，客户端只依赖 React 18。
+
 ```bash
-npm install
+npm ci
 npm run typecheck
-npm run build
+npm run format:check
+npm run lint
 npm test
+npm run build
+npm run verify   # typecheck + build + 全部测试
 ```
+
+贡献流程、必须保持的产品约束和目录说明见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全问题见 [SECURITY.md](SECURITY.md)。
+
+## 许可与声明
+
+- 代码以 [MIT License](LICENSE) 发布。
+- 本项目是独立社区项目，与灵矩 AI、DeepSeek 官方无关，未获其认可或担保。插件对接的灵矩工作台接口、域名、资产库与登录凭据来自该平台；这些平台的使用受其自身条款约束，本仓库的许可证不授予任何平台接口、商标或内容的使用权。对外发布或分发前，请自行确认你对相关接口和名称的使用权限。
+- 剧本、工程快照、任务回执和成片只保存在使用者本机，不随仓库或发行包分发。
 
 ## 本地资产文件夹自动上传
 
 在侧栏「本地资产文件夹上传」或调用 Agent 工具 `jiangxu_upload_assets`，传入本地文件夹绝对路径（或工作区相对路径，如 `资产`），插件会递归扫描并按以下规则自动归类后上传到灵矩项目资产管理的对应目录：
 
-| 子目录名 | 文件名前缀 | 目标分类 | 灵矩接口 |
-|---|---|---|---|
-| `人物` / `角色` / `character` / `role` | `人物-` / `角色-` | 角色图（tab=role） | `POST /api/character/submitTask` (`scene=2, source=201`) |
-| `场景` / `scene` | `场景-` | 场景图（tab=scene） | `POST /api/scene/submitTask` (`scene=3, source=301`) |
-| `道具` / `物品` / `item` | `道具-` / `物品-` | 道具图（tab=item） | `POST /api/item/submitTask` (`scene=4, source=401`) |
-| `参考` / `参考图` / `reference` | `参考-` / `参考图-` | 参考图（tab=reference） | `POST /api/reference-img/submitTask` (`scene=59, source=5901`) |
+| 子目录名                               | 文件名前缀          | 目标分类                | 灵矩接口                                                       |
+| -------------------------------------- | ------------------- | ----------------------- | -------------------------------------------------------------- |
+| `人物` / `角色` / `character` / `role` | `人物-` / `角色-`   | 角色图（tab=role）      | `POST /api/character/submitTask` (`scene=2, source=201`)       |
+| `场景` / `scene`                       | `场景-`             | 场景图（tab=scene）     | `POST /api/scene/submitTask` (`scene=3, source=301`)           |
+| `道具` / `物品` / `item`               | `道具-` / `物品-`   | 道具图（tab=item）      | `POST /api/item/submitTask` (`scene=4, source=401`)            |
+| `参考` / `参考图` / `reference`        | `参考-` / `参考图-` | 参考图（tab=reference） | `POST /api/reference-img/submitTask` (`scene=59, source=5901`) |
 
 未匹配时默认归入所选默认分类（默认参考图）。上传前自动校验图片魔数（PNG/JPEG/WebP）与 25 MiB 大小限制，并支持跳过同名已有资产与列表回读核对。
 

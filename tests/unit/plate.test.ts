@@ -31,12 +31,16 @@ function fixture(value: number) {
   header.set([8, 2], 8);
   const pixels = Buffer.alloc((1280 * 3 + 1) * 960);
   pixels.fill(value, 1, 256);
-  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header),
-    chunk('IDAT', deflateSync(pixels)), chunk('IEND', Buffer.alloc(0))]);
+  return Buffer.concat([
+    Buffer.from('89504e470d0a1a0a', 'hex'),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(pixels)),
+    chunk('IEND', Buffer.alloc(0))
+  ]);
 }
 
 const png = fixture(148);
-const actor = { x: 1, y: -1, z: .49, angle: -90, pose: '躺' };
+const actor = { x: 1, y: -1, z: 0.49, angle: -90, pose: '躺' };
 const shot = { id: '../镜头一', positions: { 甲: actor } };
 const colors = { 甲: '#e31525' };
 const render = async (_file: string, args: string[]) => writeFile(args.at(-1)!, png);
@@ -47,23 +51,35 @@ test('显式调用以纯 JSON 传递站位，禁用自动脚本，不将人物�
   const input = { id: shot.id, positions: { [who]: { ...actor, at: '病床' } } };
   const signal = new AbortController().signal;
   let invocation = false;
-  const result = await renderBlockingPlate(root, input, { [who]: colors.甲 }, {
-    signal,
-    async execute(file, args, options) {
-      invocation = true;
-      assert.equal(file, process.env.BLENDER?.trim() || 'blender');
-      assert.equal(options.shell, false);
-      assert.equal(options.signal, signal);
-      assert.deepEqual(args.slice(0, -4), ['--background', '--factory-startup', '--disable-autoexec',
-        '--offline-mode', '--python-exit-code', '1', '--python']);
-      assert.equal(args.at(-4), await realpath(new URL('../../scripts/render-plate.py', import.meta.url)));
-      assert.equal(args.at(-3), '--');
-      assert.equal(args.join(' ').includes(who), false);
-      const spec = JSON.parse(await readFile(args.at(-2)!, 'utf8'));
-      assert.deepEqual(spec.actors, [{ ...actor, angle: 270, color: '#E31525' }]);
-      await render(file, args);
+  const result = await renderBlockingPlate(
+    root,
+    input,
+    { [who]: colors.甲 },
+    {
+      signal,
+      async execute(file, args, options) {
+        invocation = true;
+        assert.equal(file, process.env.BLENDER?.trim() || 'blender');
+        assert.equal(options.shell, false);
+        assert.equal(options.signal, signal);
+        assert.deepEqual(args.slice(0, -4), [
+          '--background',
+          '--factory-startup',
+          '--disable-autoexec',
+          '--offline-mode',
+          '--python-exit-code',
+          '1',
+          '--python'
+        ]);
+        assert.equal(args.at(-4), await realpath(new URL('../../scripts/render-plate.py', import.meta.url)));
+        assert.equal(args.at(-3), '--');
+        assert.equal(args.join(' ').includes(who), false);
+        const spec = JSON.parse(await readFile(args.at(-2)!, 'utf8'));
+        assert.deepEqual(spec.actors, [{ ...actor, angle: 270, color: '#E31525' }]);
+        await render(file, args);
+      }
     }
-  });
+  );
   assert.ok(invocation);
   assert.match(result.relativePath, /^匠序\/站位净图\/[a-f0-9]{64}-[a-f0-9]{64}\.png$/);
   const absolute = join(root, result.relativePath);
@@ -119,20 +135,26 @@ test('缺输出、截断、CRC 错误、取消时清理临时 JSON 和渲染结�
   const corrupt = Buffer.from(png);
   corrupt[45] = 1;
   for (const image of [undefined, png.subarray(0, -8), corrupt]) {
-    await assert.rejects(renderBlockingPlate(root, shot, colors, {
-      async execute(_, args) {
-        if (image) await writeFile(args.at(-1)!, image);
-      }
-    }), /未输出有效.*PNG/);
+    await assert.rejects(
+      renderBlockingPlate(root, shot, colors, {
+        async execute(_, args) {
+          if (image) await writeFile(args.at(-1)!, image);
+        }
+      }),
+      /未输出有效.*PNG/
+    );
   }
   const ctrl = new AbortController();
-  await assert.rejects(renderBlockingPlate(root, shot, colors, {
-    signal: ctrl.signal,
-    async execute(file, args) {
-      await render(file, args);
-      ctrl.abort();
-    }
-  }), { name: 'AbortError' });
+  await assert.rejects(
+    renderBlockingPlate(root, shot, colors, {
+      signal: ctrl.signal,
+      async execute(file, args) {
+        await render(file, args);
+        ctrl.abort();
+      }
+    }),
+    { name: 'AbortError' }
+  );
   assert.deepEqual(await readdir(join(root, '匠序/站位净图')), []);
 });
 
@@ -141,7 +163,9 @@ test('不沿已有目录链接在工作区外建目录', async (t) => {
   const outside = join(dirname(root), 'outside');
   await mkdir(outside);
   await symlink(outside, join(root, '匠序'), 'junction');
-  await assert.rejects(renderBlockingPlate(root, shot, colors, { execute: render }), { code: 'WORKSPACE_ACCESS_DENIED' });
+  await assert.rejects(renderBlockingPlate(root, shot, colors, { execute: render }), {
+    code: 'WORKSPACE_ACCESS_DENIED'
+  });
   assert.deepEqual(await readdir(outside), []);
 });
 
@@ -149,11 +173,18 @@ test('拒绝读取或发布硬链接净图，保留外部文件', async (t) => {
   const root = await workspace(t);
   const outside = join(dirname(root), 'outside.png');
   await writeFile(outside, png);
-  await assert.rejects(renderBlockingPlate(root, shot, colors, {
-    async execute(_, args) { await link(outside, args.at(-1)!); }
-  }), { code: 'WORKSPACE_ACCESS_DENIED' });
+  await assert.rejects(
+    renderBlockingPlate(root, shot, colors, {
+      async execute(_, args) {
+        await link(outside, args.at(-1)!);
+      }
+    }),
+    { code: 'WORKSPACE_ACCESS_DENIED' }
+  );
   const result = await renderBlockingPlate(root, shot, colors, { execute: render });
   await link(join(root, result.relativePath), join(dirname(root), 'second.png'));
-  await assert.rejects(renderBlockingPlate(root, shot, colors, { execute: render }), { code: 'WORKSPACE_ACCESS_DENIED' });
+  await assert.rejects(renderBlockingPlate(root, shot, colors, { execute: render }), {
+    code: 'WORKSPACE_ACCESS_DENIED'
+  });
   assert.deepEqual(await readFile(outside), png);
 });

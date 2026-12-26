@@ -35,10 +35,7 @@ export interface BlockingPreplanResult {
   episodeCount: number;
 }
 
-export function runBlockingPreplan(
-  rawLines: string[],
-  config: BlockingRevisionConfig = {}
-): BlockingPreplanResult {
+export function runBlockingPreplan(rawLines: string[], config: BlockingRevisionConfig = {}): BlockingPreplanResult {
   const warnings: string[] = [];
   const aliases = config.aliases ?? {};
   const scenes = parseScenes(rawLines, warnings);
@@ -59,29 +56,36 @@ export function runBlockingPreplan(
   const main = [...new Set([lead, ...(config.main ?? ranked.slice(0, 8))])];
   const rooms = new Map<string, RoomTemplate>();
   const baseShots: BlockingShotInput[] = [];
-  const defaultScenes=new Set<string>();
-  const inserts=new Map<string,NonNullable<BlockingStageState['inserts']>>();
+  const defaultScenes = new Set<string>();
+  const inserts = new Map<string, NonNullable<BlockingStageState['inserts']>>();
   const sceneIdCounter = new Map<string, number>();
 
   for (const s of scenes) {
-    const normName =
-      config.scenePlaces?.[s.scene] ?? normalizeLocationName(s.place, config.places);
+    const normName = config.scenePlaces?.[s.scene] ?? normalizeLocationName(s.place, config.places);
     const locationId = 'L' + sha256Hex(normName).slice(0, 12);
     const configuredLayout = config.layouts?.[normName] ?? inferRoomTemplateName(normName);
     const roomSpec: RoomTemplate | undefined =
-      typeof configuredLayout === 'string'
-        ? PRESET_ROOMS[configuredLayout]
-        : configuredLayout;
+      typeof configuredLayout === 'string' ? PRESET_ROOMS[configuredLayout] : configuredLayout;
 
     // Establish the present-day staging without running a flashback's movement through the room timeline.
-    const flash=separateFlashCast(s,aliases);
-    const explicit=config.shots?.[`${s.scene}A`];
-    const separate=flash.lines.size>0 && !explicit?.actors && !explicit?.events;
-    const live=separate?{...s, moves:s.moves.filter(([line])=>!flash.lines.has(line)),
-      listed:Object.fromEntries(Object.entries(s.listed).filter(([n])=>!flash.only.has(n))),
-      sounds:Object.fromEntries(Object.entries(s.sounds).filter(([n])=>!flash.only.has(n)))}:s;
-    if(separate){
-      inserts.set(s.scene,Object.fromEntries([...flash.lines].map(([line,index])=>[line,{index,names:flash.casts.get(index)??[]}])));
+    const flash = separateFlashCast(s, aliases);
+    const explicit = config.shots?.[`${s.scene}A`];
+    const separate = flash.lines.size > 0 && !explicit?.actors && !explicit?.events;
+    const live = separate
+      ? {
+          ...s,
+          moves: s.moves.filter(([line]) => !flash.lines.has(line)),
+          listed: Object.fromEntries(Object.entries(s.listed).filter(([n]) => !flash.only.has(n))),
+          sounds: Object.fromEntries(Object.entries(s.sounds).filter(([n]) => !flash.only.has(n)))
+        }
+      : s;
+    if (separate) {
+      inserts.set(
+        s.scene,
+        Object.fromEntries(
+          [...flash.lines].map(([line, index]) => [line, { index, names: flash.casts.get(index) ?? [] }])
+        )
+      );
       warnings.push(`${s.scene} 编号闪回独立核对出镜人物与妆造，不改变现实场地站位。`);
     }
     const shot = planSceneShot(live, locationId, roomSpec, ranked, aliases, warnings);
@@ -94,29 +98,37 @@ export function runBlockingPreplan(
       Object.assign(shot, shotOverride);
     }
 
-    const totalEntrants =
-      shot.actors.length +
-      (shot.events ?? []).reduce((sum, e) => sum + (e.enter?.length ?? 0), 0);
+    const totalEntrants = shot.actors.length + (shot.events ?? []).reduce((sum, e) => sum + (e.enter?.length ?? 0), 0);
 
     if (roomSpec && totalEntrants <= Object.keys(roomSpec.spots).length) {
       rooms.set(locationId, roomSpec);
     } else if (roomSpec) {
-      warnings.push(`${s.scene} 场景布局落点不足：预设房间锚点不够容纳本场人物，已改用自动阵型；可在“校订.json”的 layouts 中增加锚点`);
+      warnings.push(
+        `${s.scene} 场景布局落点不足：预设房间锚点不够容纳本场人物，已改用自动阵型；可在“校订.json”的 layouts 中增加锚点`
+      );
       shot.location = `${locationId}-overflow`;
       shot.formation = '对峙';
     } else {
-      warnings.push(`场景布局待补 ${normName}：该场景没有预置 2D 站位模板，已使用自动阵型（这与缺少场景参考图无关）；如需更精准站位，可在“校订.json”的 layouts 中补充该场景布局`);
+      warnings.push(
+        `场景布局待补 ${normName}：该场景没有预置 2D 站位模板，已使用自动阵型（这与缺少场景参考图无关）；如需更精准站位，可在“校订.json”的 layouts 中补充该场景布局`
+      );
     }
 
-    if (!roomSpec && !shotOverride?.formation && !shotOverride?.actors && !shotOverride?.events && !shotOverride?.anchors && !shotOverride?.continueFrom && !shotOverride?.inheritCast && shot.formation==='对峙') defaultScenes.add(s.scene);
+    if (
+      !roomSpec &&
+      !shotOverride?.formation &&
+      !shotOverride?.actors &&
+      !shotOverride?.events &&
+      !shotOverride?.anchors &&
+      !shotOverride?.continueFrom &&
+      !shotOverride?.inheritCast &&
+      shot.formation === '对峙'
+    )
+      defaultScenes.add(s.scene);
     baseShots.push(shot);
   }
 
-  const { shots: expanded, warnings: timelineWarnings } = expandTimeline(
-    baseShots,
-    aliases,
-    new Set(rooms.keys())
-  );
+  const { shots: expanded, warnings: timelineWarnings } = expandTimeline(baseShots, aliases, new Set(rooms.keys()));
   warnings.push(...timelineWarnings);
 
   const palette = lockPalette(lead, main, expanded, aliases, config.cast);
@@ -134,7 +146,7 @@ export function runBlockingPreplan(
 
   for (const s of expanded) {
     let status: BlockingStageState['status'] = '待修';
-    let positions: Record<string, ActorPosition> = {};
+    const positions: Record<string, ActorPosition> = {};
     try {
       if (s.actors.length === 0) {
         status = '无实体';
@@ -149,7 +161,7 @@ export function runBlockingPreplan(
           }
           working = placeInRoom(working, previous, room, warnings).shot;
         }
-        const arranged = arrangeFormation(working, palette.lead, previous, {humanCenter:defaultScenes.has(s.scene)});
+        const arranged = arrangeFormation(working, palette.lead, previous, { humanCenter: defaultScenes.has(s.scene) });
         history.set(arranged.id, arranged);
 
         for (const a of arranged.actors) {
@@ -207,9 +219,7 @@ export function runBlockingPreplan(
       const entry = states[i]!;
       const body = bodies[i]!;
       if (body.length === 0) continue;
-      const inferred =
-        Boolean(entry.shot.inferred) ||
-        (i > 0 && states[i - 1]!.shot.line === entry.shot.line);
+      const inferred = Boolean(entry.shot.inferred) || (i > 0 && states[i - 1]!.shot.line === entry.shot.line);
       const stageTranslations: Record<number, string> = {};
       for (const [lineNo] of body) {
         const en = translations.get(lineNo);
@@ -231,7 +241,7 @@ export function runBlockingPreplan(
         positions: entry.positions,
         before: i > 0 ? states[i - 1]!.positions : undefined,
         transitionLine: i > 0 ? entry.shot.line : undefined,
-        inserts:inserts.get(scene.scene),
+        inserts: inserts.get(scene.scene),
         body,
         translations: Object.keys(stageTranslations).length ? stageTranslations : undefined,
         inferred

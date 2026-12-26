@@ -32,17 +32,21 @@ async function prepareDirectory(workspaceRoot: string, planDir: string) {
   let current = resolve(workspaceRoot);
   for (const part of toWorkspaceRelative(workspaceRoot, target).split('/').filter(Boolean)) {
     current = join(current, part);
-    await mkdir(current).catch((err) => { if (err.code !== 'EEXIST') throw err; });
+    await mkdir(current).catch((err) => {
+      if (err.code !== 'EEXIST') throw err;
+    });
     const entry = await lstat(current);
-    if (!entry.isDirectory() || entry.isSymbolicLink()) throw new JiangxuError('WORKSPACE_ACCESS_DENIED', '输出目录不可为链接');
+    if (!entry.isDirectory() || entry.isSymbolicLink())
+      throw new JiangxuError('WORKSPACE_ACCESS_DENIED', '输出目录不可为链接');
     resolveInsideWorkspace(canonicalRoot, await realpath(current));
   }
   return target;
 }
 
 async function saveMedia(path: string, bytes: Buffer) {
-  try { await writeFile(path, bytes, { flag: 'wx' }); }
-  catch (err) {
+  try {
+    await writeFile(path, bytes, { flag: 'wx' });
+  } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
     const existing = await lstat(path);
     if (!existing.isFile() || existing.size !== bytes.length || sha256Hex(await readFile(path)) !== sha256Hex(bytes)) {
@@ -204,12 +208,6 @@ export async function downloadAndExtractTailFrame(
     await saveMedia(videoAbs, buffer);
     videoRelativePath = toWorkspaceRelative(workspaceRoot, videoAbs);
   }
-  const result = await extractTailFrameFromBuffer(
-    buffer,
-    workspaceRoot,
-    planDir,
-    opts.ffmpegPath,
-    opts.tailFrameName
-  );
+  const result = await extractTailFrameFromBuffer(buffer, workspaceRoot, planDir, opts.ffmpegPath, opts.tailFrameName);
   return { ...result, videoRelativePath };
 }

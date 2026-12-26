@@ -10,10 +10,7 @@ export const name = 'jiangxu-studio';
 export const inject = ['tools', 'workingDirectory'];
 
 export function apply(ctx: any, config?: Partial<JiangxuConfig>): void {
-  const dataDir = join(
-    process.env.DSH_HOME || join(homedir(), '.dsh'),
-    'jiangxu-studio'
-  );
+  const dataDir = join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'jiangxu-studio');
 
   // Credentials service may be mounted after this plugin's apply(); capture it
   // when Cordis provides it and also resolve lazily on each call through the
@@ -29,14 +26,12 @@ export function apply(ctx: any, config?: Partial<JiangxuConfig>): void {
   });
   const credentialsProxy: CredentialsServiceLike = {
     async readRecord(key: string) {
-      const creds =
-        credentialsService ?? (ctx.get?.('credentials') as CredentialsServiceLike | undefined);
+      const creds = credentialsService ?? (ctx.get?.('credentials') as CredentialsServiceLike | undefined);
       if (!creds?.readRecord) return undefined;
       return creds.readRecord(key);
     },
     async modifyRecord(key: string, fn: (current: any) => unknown) {
-      const creds =
-        credentialsService ?? (ctx.get?.('credentials') as CredentialsServiceLike | undefined);
+      const creds = credentialsService ?? (ctx.get?.('credentials') as CredentialsServiceLike | undefined);
       if (!creds?.modifyRecord) return undefined;
       return creds.modifyRecord(key, fn);
     }
@@ -49,16 +44,12 @@ export function apply(ctx: any, config?: Partial<JiangxuConfig>): void {
     getWorkspaceDir: async (sessionId: string) => {
       const controller = ctx.get?.('sessionController') as
         | {
-            resolveAgent?: (
-              id: string
-            ) => Promise<{ agent?: { session?: unknown } } | { error?: unknown }>
+            resolveAgent?: (id: string) => Promise<{ agent?: { session?: unknown } } | { error?: unknown }>;
           }
         | undefined;
       if (controller?.resolveAgent) {
         try {
-          const resolved = (await controller.resolveAgent(sessionId)) as
-            | { agent?: { session?: unknown } }
-            | undefined;
+          const resolved = (await controller.resolveAgent(sessionId)) as { agent?: { session?: unknown } } | undefined;
           if (resolved?.agent?.session) {
             const dir = ctx.workingDirectory?.get?.(resolved.agent.session);
             if (typeof dir === 'string' && dir) return dir;
@@ -72,8 +63,7 @@ export function apply(ctx: any, config?: Partial<JiangxuConfig>): void {
     },
     pickFolder: async (signal?: AbortSignal) => {
       const picker = ctx.get?.('directoryPicker') as
-        | { capability?: () => { kind?: string; pick?: (s?: AbortSignal) => Promise<string | null> } }
-        | undefined;
+        { capability?: () => { kind?: string; pick?: (s?: AbortSignal) => Promise<string | null> } } | undefined;
       if (!picker?.capability) return null;
       const cap = picker.capability();
       if (cap?.kind === 'native' && typeof cap.pick === 'function') {

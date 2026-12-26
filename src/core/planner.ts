@@ -18,7 +18,7 @@ import { extractScriptLinesFromBuffer, runBlockingPreplan } from '../blocking/in
 import { matchAssetSlot, normalizePlaceKey, scanLocalAssets } from './asset-matcher.ts';
 import { segmentSceneWithDP } from './segmenter.ts';
 import { flashVariants, scopedItemNames, isFlashAsset } from './scope-label.ts';
-import {planRevision} from './plan-revision.ts';
+import { planRevision } from './plan-revision.ts';
 import { segmentOccupants, openingState } from '../blocking/flashback.ts';
 import { resolveModelForShot } from './model-resolver.ts';
 import { compileShotPrompt } from './prompt-compiler.ts';
@@ -105,10 +105,12 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
   // Determine segmentation upper bound based on selected model capabilities
   const preferredModel = options.modelCode
     ? modelPool.find((m) => m.modelCode === options.modelCode)
-    : modelPool.find((m) => m.modelCode === 'happywan-mv') ?? modelPool[0];
+    : (modelPool.find((m) => m.modelCode === 'happywan-mv') ?? modelPool[0]);
 
   const modelMaxDuration = preferredModel?.duration.max ?? (options.mode === 'workbench' ? 45 : 15);
-  const requestedCap = options.maxSeconds ?? (options.mode === 'workbench' ? Math.min(43, modelMaxDuration - 2) : Math.min(12, modelMaxDuration));
+  const requestedCap =
+    options.maxSeconds ??
+    (options.mode === 'workbench' ? Math.min(43, modelMaxDuration - 2) : Math.min(12, modelMaxDuration));
   const effectiveCap = Math.max(4, Math.min(requestedCap, modelMaxDuration));
 
   // Group blocking stages by scene
@@ -159,8 +161,8 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
         .join('\n');
 
       // Do not add a flashback-only person to unrelated groups or carry their coordinates back into the room.
-      const {present,flashes,normal}=segmentOccupants(group.units);
-      const actorSet=new Set([...present,...[...flashes.values()].flat()]);
+      const { present, flashes, normal } = segmentOccupants(group.units);
+      const actorSet = new Set([...present, ...[...flashes.values()].flat()]);
       const listed = firstStage.listed;
       const actors = [...actorSet].sort(
         (a, b) => (listed.includes(a) ? listed.indexOf(a) : 999) - (listed.includes(b) ? listed.indexOf(b) : 999)
@@ -204,34 +206,52 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
 
       // A character can have both a normal and an insert-only look in one generation group.
       for (const name of actors) {
-        const slot=`人物·${name}`;
-        const manual=manualBindings[slot];
-        const old=manual && catalog.find(a=>a.refKey===manual);
-        const oldInsert=Boolean(old && isFlashAsset(old));
-        const versions=flashVariants(catalog,sceneId,name);
-        const indices=[...flashes].filter(([,names])=>names.includes(name)).map(([idx])=>idx);
-        const dedicated=indices.filter(idx=>versions.includes(idx) || Boolean(manualBindings[`${slot}（闪回${idx}）`]));
+        const slot = `人物·${name}`;
+        const manual = manualBindings[slot];
+        const old = manual && catalog.find((a) => a.refKey === manual);
+        const oldInsert = Boolean(old && isFlashAsset(old));
+        const versions = flashVariants(catalog, sceneId, name);
+        const indices = [...flashes].filter(([, names]) => names.includes(name)).map(([idx]) => idx);
+        const dedicated = indices.filter(
+          (idx) => versions.includes(idx) || Boolean(manualBindings[`${slot}（闪回${idx}）`])
+        );
         if (present.has(name) || !dedicated.length) {
-          const liveActions=group.units.filter(u=>!u.stage.inserts?.[u.line] && /^[△▲]/.test(u.text)).map(u=>u.text).join('\n');
-          addMatchedReference(matchAssetSlot('character',name,catalog,{...matchCtx,flashIndex:null,movementText:liveActions,
-            manualBindings:oldInsert?{...manualBindings,[slot]:''}:manualBindings}));
+          const liveActions = group.units
+            .filter((u) => !u.stage.inserts?.[u.line] && /^[△▲]/.test(u.text))
+            .map((u) => u.text)
+            .join('\n');
+          addMatchedReference(
+            matchAssetSlot('character', name, catalog, {
+              ...matchCtx,
+              flashIndex: null,
+              movementText: liveActions,
+              manualBindings: oldInsert ? { ...manualBindings, [slot]: '' } : manualBindings
+            })
+          );
         }
         for (const index of dedicated) {
-          const key=`${slot}（闪回${index}）`;
+          const key = `${slot}（闪回${index}）`;
           // A historic manual link can migrate to an insert only if its original label explicitly agrees.
-          const previous=old && oldInsert && flashVariants([old],sceneId,name).includes(index) ? manual : undefined;
-          const insert=matchAssetSlot('character',name,catalog,{...matchCtx,flashIndex:index,
-            manualBindings:previous && !(key in manualBindings)?{...manualBindings,[key]:previous}:manualBindings,
-            movementText:group.units.filter(u=>u.stage.inserts?.[u.line]?.index===index).map(u=>u.text).join('\n')});
-          insert.reference.state=[`闪回${index}`,insert.reference.state].filter(Boolean).join(' · ');
+          const previous = old && oldInsert && flashVariants([old], sceneId, name).includes(index) ? manual : undefined;
+          const insert = matchAssetSlot('character', name, catalog, {
+            ...matchCtx,
+            flashIndex: index,
+            manualBindings:
+              previous && !(key in manualBindings) ? { ...manualBindings, [key]: previous } : manualBindings,
+            movementText: group.units
+              .filter((u) => u.stage.inserts?.[u.line]?.index === index)
+              .map((u) => u.text)
+              .join('\n')
+          });
+          insert.reference.state = [`闪回${index}`, insert.reference.state].filter(Boolean).join(' · ');
           addMatchedReference(insert);
         }
       }
       // Scene and item evidence still comes from visual actions, not a mention inside dialogue.
-      const flashIndex=!normal && flashes.size===1 ? [...flashes.keys()][0]! : null;
-      const environment={...matchCtx,flashIndex};
-      addMatchedReference(matchAssetSlot('scene',placeKey||firstStage.place,catalog,environment));
-      for (const itemName of scopedItemNames(catalog,sceneId,movementText)) {
+      const flashIndex = !normal && flashes.size === 1 ? [...flashes.keys()][0]! : null;
+      const environment = { ...matchCtx, flashIndex };
+      addMatchedReference(matchAssetSlot('scene', placeKey || firstStage.place, catalog, environment));
+      for (const itemName of scopedItemNames(catalog, sceneId, movementText)) {
         addMatchedReference(matchAssetSlot('item', itemName, catalog, environment));
       }
 
@@ -239,9 +259,7 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
       const matchingRefs = new Set(
         cloudAssets
           .filter(
-            (a) =>
-              a.kind === 'reference' &&
-              [shotId, sceneId, `${shotId}参考`, `${sceneId}参考`].includes(a.label)
+            (a) => a.kind === 'reference' && [shotId, sceneId, `${shotId}参考`, `${sceneId}参考`].includes(a.label)
           )
           .map((a) => a.baseName)
       );
@@ -278,9 +296,9 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
       }
 
       // Optional local Blender output: re-use only when the geometry and file both still match.
-      const firstUnit=group.units[0]!;
-      const opening=firstUnit.stage;
-      const primaryStage=openingState(opening,firstUnit.line,blocking.lead);
+      const firstUnit = group.units[0]!;
+      const opening = firstUnit.stage;
+      const primaryStage = openingState(opening, firstUnit.line, blocking.lead);
       const plate = options.blockingPlates?.[shotId];
       if (plate) {
         let valid = plate.layoutDigest === sha256Hex([primaryStage.positions, blocking.colors]);
@@ -288,22 +306,42 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
           try {
             const file = await assertPathInsideWorkspace(workspaceRoot, plate.relativePath);
             valid = sha256Hex(await readFile(file)) === plate.digest;
-          } catch { valid = false; }
+          } catch {
+            valid = false;
+          }
         }
-        references.push({ kind: 'blocking_plate', slotKey: '调度·站位净图', label: '站位净图', name: '白模',
-          refKey: plate.relativePath, localPath: valid ? plate.relativePath : undefined, digest: valid ? plate.digest : undefined,
-          source: 'local', confidence: valid ? 'manual' : 'missing', locked: true, choices: [] });
-        if (!valid) issues.push({ code: 'EXTRA_ASSET_INVALID', severity: 'error', message: '站位变化或净图不可用，请重新渲染或移除白模' });
+        references.push({
+          kind: 'blocking_plate',
+          slotKey: '调度·站位净图',
+          label: '站位净图',
+          name: '白模',
+          refKey: plate.relativePath,
+          localPath: valid ? plate.relativePath : undefined,
+          digest: valid ? plate.digest : undefined,
+          source: 'local',
+          confidence: valid ? 'manual' : 'missing',
+          locked: true,
+          choices: []
+        });
+        if (!valid)
+          issues.push({
+            code: 'EXTRA_ASSET_INVALID',
+            severity: 'error',
+            message: '站位变化或净图不可用，请重新渲染或移除白模'
+          });
       }
 
       // Same-scene tail always comes after the plate, in the final reference slot.
-      const priorUnit=groups[groupIdx-1]?.units.at(-1);
-      const priorSpace=priorUnit?.stage.inserts?.[priorUnit.line]?.index??null;
-      const nextSpace=opening.inserts?.[firstUnit.line]?.index??null;
-      const previousShot=groupIdx>0 && priorSpace===nextSpace ? shots.at(-1) : undefined;
+      const priorUnit = groups[groupIdx - 1]?.units.at(-1);
+      const priorSpace = priorUnit?.stage.inserts?.[priorUnit.line]?.index ?? null;
+      const nextSpace = opening.inserts?.[firstUnit.line]?.index ?? null;
+      const previousShot = groupIdx > 0 && priorSpace === nextSpace ? shots.at(-1) : undefined;
       if (previousShot && options.mode === 'workbench') {
         const candidate = ctx.tailFrames?.get(previousShot.lineage);
-        const cachedTail = candidate?.lineage === previousShot.lineage && candidate.sourceShotId === previousShot.id ? candidate : undefined;
+        const cachedTail =
+          candidate?.lineage === previousShot.lineage && candidate.sourceShotId === previousShot.id
+            ? candidate
+            : undefined;
         let tailDigest = cachedTail?.digest;
         if (cachedTail) {
           try {
@@ -448,11 +486,19 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
         customStyle: options.customStyle
       });
 
-      const baseDigest = sha256Hex([compiled.prefix, compiled.direction, references.map((r) => [r.slotKey, r.refKey, r.digest])]);
+      const baseDigest = sha256Hex([
+        compiled.prefix,
+        compiled.direction,
+        references.map((r) => [r.slotKey, r.refKey, r.digest])
+      ]);
       const savedEdit = options.edits?.[shotId];
       const editValid = Boolean(savedEdit && savedEdit.baseDigest === baseDigest);
       if (savedEdit && !editValid) {
-        issues.push({ code: 'EDIT_NEEDS_REVIEW', severity: 'error', message: '配图、站位、原文或模板变化。旧手工稿已保留；请在「编辑分镜」比较并保存确认，再核价。' });
+        issues.push({
+          code: 'EDIT_NEEDS_REVIEW',
+          severity: 'error',
+          message: '配图、站位、原文或模板变化。旧手工稿已保留；请在「编辑分镜」比较并保存确认，再核价。'
+        });
       }
       const finalDirection = editValid ? savedEdit!.direction : compiled.direction;
       const finalPrefix = editValid && savedEdit!.prefix !== undefined ? savedEdit!.prefix : compiled.prefix;
@@ -510,8 +556,20 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
   }
 
   const planKey = sha256Hex([sourceDigest, revisionConfig, '1.0.0', episodeSelection ?? 'all']).slice(0, 16);
-  const revision=planRevision({workspaceRoot,ownerScope:ctx.ownerScope,selectedProject:ctx.selectedProject,scriptName:options.script,
-    sourceDigest,planKey,shots,assetsCatalog:catalog,colors:blocking.colors},options);
+  const revision = planRevision(
+    {
+      workspaceRoot,
+      ownerScope: ctx.ownerScope,
+      selectedProject: ctx.selectedProject,
+      scriptName: options.script,
+      sourceDigest,
+      planKey,
+      shots,
+      assetsCatalog: catalog,
+      colors: blocking.colors
+    },
+    options
+  );
 
   return {
     schemaVersion: 1,
@@ -528,12 +586,7 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
     shots,
     assetsCatalog: catalog,
     colors: blocking.colors,
-    blockingReport: [
-      ...(ctx.cloudSyncNotes ?? []),
-      blocking.reportMarkdown
-    ]
-      .filter(Boolean)
-      .join('\n'),
+    blockingReport: [...(ctx.cloudSyncNotes ?? []), blocking.reportMarkdown].filter(Boolean).join('\n'),
     syncNotes: ctx.cloudSyncNotes ?? [],
     createdAt: Date.now(),
     availableEpisodes,

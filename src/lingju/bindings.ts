@@ -71,10 +71,9 @@ export class LingmengBindingManager {
       await new Promise((resolve) => setTimeout(resolve, this.pollIntervalMs));
     }
 
-    throw new JiangxuError(
-      'ASSET_BINDING_PENDING',
-      `灵梦资产库绑定仍在处理中（剩余 ${pending.size} 张），请稍后继续`,
-      { pendingUrls: [...pending], bindType }
-    );
+    throw new JiangxuError('ASSET_BINDING_PENDING', `灵梦资产库绑定仍在处理中（剩余 ${pending.size} 张），请稍后继续`, {
+      pendingUrls: [...pending],
+      bindType
+    });
   }
 }

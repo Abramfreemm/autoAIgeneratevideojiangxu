@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { saveCheckpoint, storeScript } from './archive.ts';
 import { assertCondition } from '../shared/errors.ts';
-import {canonicalStringify} from '../shared/crypto.ts';
+import { canonicalStringify } from '../shared/crypto.ts';
 import type {
   LingjuProjectSummary,
   PlanOptions,
@@ -75,29 +75,41 @@ export class StudioRepository {
     return { schemaVersion: 1, options: {}, plan: null, updatedAt: Date.now() };
   }
 
-  async checkpoint(state:StoredWorkspaceState) {
+  async checkpoint(state: StoredWorkspaceState) {
     await this.ensureLoaded();
-    assertCondition(state.plan,'INVALID_INPUT','工程尚未编排');
-    return saveCheckpoint(this.baseDir,state,this.listJobsByOwner(state.plan.ownerScope));
+    assertCondition(state.plan, 'INVALID_INPUT', '工程尚未编排');
+    return saveCheckpoint(this.baseDir, state, this.listJobsByOwner(state.plan.ownerScope));
   }
 
-  async archiveScript(root:string,owner:string,script:string,data:Buffer,project?:LingjuProjectSummary) {
-    return storeScript(this.baseDir,root,owner,script,data,project);
+  async archiveScript(root: string, owner: string, script: string, data: Buffer, project?: LingjuProjectSummary) {
+    return storeScript(this.baseDir, root, owner, script, data, project);
   }
 
   async saveWorkspaceState(state: Omit<StoredWorkspaceState, 'schemaVersion' | 'updatedAt'>): Promise<void> {
     // Serialize the backup and the write together: a later save cannot skip an intermediate version.
-    const publish=async()=>{
-      const previous=await this.readWorkspaceState();
-      if (previous.plan && (canonicalStringify(previous.options)!==canonicalStringify(state.options) || previous.plan.revision!==state.plan?.revision || previous.plan.scriptName!==state.plan?.scriptName ||
-        previous.plan.ownerScope!==state.plan?.ownerScope || previous.plan.sourceDigest!==state.plan?.sourceDigest)) {
+    const publish = async () => {
+      const previous = await this.readWorkspaceState();
+      if (
+        previous.plan &&
+        (canonicalStringify(previous.options) !== canonicalStringify(state.options) ||
+          previous.plan.revision !== state.plan?.revision ||
+          previous.plan.scriptName !== state.plan?.scriptName ||
+          previous.plan.ownerScope !== state.plan?.ownerScope ||
+          previous.plan.sourceDigest !== state.plan?.sourceDigest)
+      ) {
         await this.checkpoint(previous);
       }
-      const selectedProject=state.selectedProject??state.plan?.selectedProject??previous.selectedProject;
-      await this.atomicWriteImpl(this.statePath(),{schemaVersion:1,options:state.options,plan:state.plan,...(selectedProject?{selectedProject}:{}),updatedAt:Date.now()});
+      const selectedProject = state.selectedProject ?? state.plan?.selectedProject ?? previous.selectedProject;
+      await this.atomicWriteImpl(this.statePath(), {
+        schemaVersion: 1,
+        options: state.options,
+        plan: state.plan,
+        ...(selectedProject ? { selectedProject } : {}),
+        updatedAt: Date.now()
+      });
     };
-    const write=this.writeChain.then(publish,publish);
-    this.writeChain=write.catch(()=>{});
+    const write = this.writeChain.then(publish, publish);
+    this.writeChain = write.catch(() => {});
     await write;
   }
 

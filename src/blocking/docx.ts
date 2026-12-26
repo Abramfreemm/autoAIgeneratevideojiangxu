@@ -25,12 +25,7 @@ export function extractZipEntry(zipBuffer: Buffer, targetFileName: string): Buff
   const minEocd = Math.max(0, zipBuffer.length - 65557);
   let eocdOffset = -1;
   for (let i = zipBuffer.length - 22; i >= minEocd; i--) {
-    if (
-      zipBuffer[i] === 0x50 &&
-      zipBuffer[i + 1] === 0x4b &&
-      zipBuffer[i + 2] === 0x05 &&
-      zipBuffer[i + 3] === 0x06
-    ) {
+    if (zipBuffer[i] === 0x50 && zipBuffer[i + 1] === 0x4b && zipBuffer[i + 2] === 0x05 && zipBuffer[i + 3] === 0x06) {
       eocdOffset = i;
       break;
     }

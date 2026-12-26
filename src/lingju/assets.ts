@@ -38,7 +38,7 @@ export interface AssetUploadItemResult extends ScannedAssetFile {
 }
 
 export function scanDigest(scan: AssetFolderScanResult, projectId: number): string {
-  return sha256Hex([projectId, scan.folderPath, scan.items.map(i => [i.relativePath, i.kind, i.name, i.sha256])]);
+  return sha256Hex([projectId, scan.folderPath, scan.items.map((i) => [i.relativePath, i.kind, i.name, i.sha256])]);
 }
 
 export interface AssetUploadReport {
@@ -98,7 +98,10 @@ function matchKindByFilePrefix(fileStem: string): { kind: AssetKind; rest: strin
   return undefined;
 }
 
-export function inferAssetKind(relativePath: string, defaultKind: AssetKind = 'reference'): {
+export function inferAssetKind(
+  relativePath: string,
+  defaultKind: AssetKind = 'reference'
+): {
   kind: AssetKind;
   stem: string;
 } {
@@ -126,7 +129,10 @@ export async function scanAssetFolder(
   opts: { defaultKind?: AssetKind } = {}
 ): Promise<AssetFolderScanResult> {
   const folderStat = await stat(folderPath).catch((err) => {
-    throw new JiangxuError('INVALID_INPUT', `无法读取资产文件夹：${folderPath}（${err instanceof Error ? err.message : String(err)}）`);
+    throw new JiangxuError(
+      'INVALID_INPUT',
+      `无法读取资产文件夹：${folderPath}（${err instanceof Error ? err.message : String(err)}）`
+    );
   });
   if (!folderStat.isDirectory()) {
     throw new JiangxuError('INVALID_INPUT', `指定路径不是文件夹：${folderPath}`);
@@ -139,7 +145,10 @@ export async function scanAssetFolder(
   // folder name as the kind for files directly inside it. Without this, the
   // relative path loses the folder context and everything falls back to the
   // "uncategorized" kind.
-  const pathParts = resolve(folderPath).split(/[\\/]+/).filter(Boolean).reverse();
+  const pathParts = resolve(folderPath)
+    .split(/[\\/]+/)
+    .filter(Boolean)
+    .reverse();
   let rootKind: AssetKind | undefined;
   for (const part of pathParts.slice(0, 2)) {
     rootKind = matchKindBySegment(part);
@@ -231,7 +240,9 @@ export async function ensureReferenceAssetFolder(
   );
   const root = isAssetKindFolder ? dirname(resolved) : resolved;
   const target = join(root, '参考图');
-  const existed = await stat(target).then((s) => s.isDirectory()).catch(() => false);
+  const existed = await stat(target)
+    .then((s) => s.isDirectory())
+    .catch(() => false);
   await mkdir(target, { recursive: true });
   return { folderPath: target, created: !existed };
 }
@@ -260,11 +271,12 @@ export interface UploadSingleAssetOptions {
   signal?: AbortSignal;
 }
 
-export async function uploadSingleAssetToLingju(
-  opts: UploadSingleAssetOptions
-): Promise<SingleAssetUploadResult> {
+export async function uploadSingleAssetToLingju(opts: UploadSingleAssetOptions): Promise<SingleAssetUploadResult> {
   const fileStat = await stat(opts.filePath).catch((err) => {
-    throw new JiangxuError('INVALID_INPUT', `无法读取资产文件：${opts.filePath}（${err instanceof Error ? err.message : String(err)}）`);
+    throw new JiangxuError(
+      'INVALID_INPUT',
+      `无法读取资产文件：${opts.filePath}（${err instanceof Error ? err.message : String(err)}）`
+    );
   });
   if (!fileStat.isFile()) throw new JiangxuError('INVALID_INPUT', `资产路径不是文件：${opts.filePath}`);
   if (!IMAGE_EXT_RE.test(opts.filePath)) {
@@ -372,9 +384,7 @@ async function retryRateLimited<T>(fn: () => Promise<T>, attempts = 3): Promise<
   throw lastError;
 }
 
-export async function uploadAssetFolderToLingju(
-  opts: UploadAssetFolderOptions
-): Promise<AssetUploadReport> {
+export async function uploadAssetFolderToLingju(opts: UploadAssetFolderOptions): Promise<AssetUploadReport> {
   const scan = await scanAssetFolder(opts.folderPath, { defaultKind: opts.defaultKind });
   if (opts.expectedScanDigest !== undefined && opts.expectedScanDigest !== scanDigest(scan, opts.projectId)) {
     throw new JiangxuError('REVISION_CONFLICT', '项目、文件或分类已变化，请重新扫描后确认上传');
@@ -426,7 +436,9 @@ export async function uploadAssetFolderToLingju(
         }
         existingNamesByKind.set(kind, names);
       } catch (err) {
-        warnings.push(`读取现有 ${kind} 资产列表失败，将不跳过同名项：${err instanceof Error ? err.message : String(err)}`);
+        warnings.push(
+          `读取现有 ${kind} 资产列表失败，将不跳过同名项：${err instanceof Error ? err.message : String(err)}`
+        );
       }
     }
   }

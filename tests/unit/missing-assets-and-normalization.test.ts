@@ -23,10 +23,22 @@ const baseCtx = {
 };
 
 test('只剩带场号的反向时段图时不误配；可选同一时段别名', () => {
-  const scene = { id: 'day', kind: 'scene' as const, source: 'cloud' as const, label: '客厅-日', baseName: '客厅',
-    state: '日', sceneTags: ['1-1'], refKey: 'day', digest: 'd' };
+  const scene = {
+    id: 'day',
+    kind: 'scene' as const,
+    source: 'cloud' as const,
+    label: '客厅-日',
+    baseName: '客厅',
+    state: '日',
+    sceneTags: ['1-1'],
+    refKey: 'day',
+    digest: 'd'
+  };
   assert.equal(matchAssetSlot('scene', '客厅', [scene], { ...baseCtx, timeOfDay: '夜' }).issue?.code, 'MISSING_ASSET');
-  assert.equal(matchAssetSlot('scene', '客厅', [{ ...scene, state: '白天', sceneTags: [] }], baseCtx).reference.assetId, 'day');
+  assert.equal(
+    matchAssetSlot('scene', '客厅', [{ ...scene, state: '白天', sceneTags: [] }], baseCtx).reference.assetId,
+    'day'
+  );
 });
 
 test('character matching tolerates spacing and punctuation differences', () => {
@@ -73,17 +85,10 @@ test('allowMissingAssets lets shots with missing references proceed as warnings'
   try {
     await writeFile(
       join(workspace, '缺图测试.txt'),
-      [
-        '1-1 房间 内 日',
-        '人物：缺失角色',
-        '△ 缺失角色坐下。',
-        '缺失角色：这是测试台词。'
-      ].join('\n'),
+      ['1-1 房间 内 日', '人物：缺失角色', '△ 缺失角色坐下。', '缺失角色：这是测试台词。'].join('\n'),
       'utf8'
     );
-    const modelsSnap = JSON.parse(
-      await readFile(resolve(here, '../fixtures/models-live-snapshot.json'), 'utf8')
-    );
+    const modelsSnap = JSON.parse(await readFile(resolve(here, '../fixtures/models-live-snapshot.json'), 'utf8'));
     const modelPool = normalizeVideoModelsCatalog(modelsSnap, 6);
     const templates = await PromptTemplateRegistry.loadDefault();
     const base = {

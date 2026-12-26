@@ -39,9 +39,7 @@ test('buildProjectPlan filters shots to selected episodes while keeping full-epi
       ].join('\n'),
       'utf8'
     );
-    const modelsSnap = JSON.parse(
-      await readFile(resolve(here, '../fixtures/models-live-snapshot.json'), 'utf8')
-    );
+    const modelsSnap = JSON.parse(await readFile(resolve(here, '../fixtures/models-live-snapshot.json'), 'utf8'));
     const modelPool = normalizeVideoModelsCatalog(modelsSnap, 6);
     const templates = await PromptTemplateRegistry.loadDefault();
     const base = {

@@ -64,11 +64,22 @@ async function episodeDirectory(root: string, outputDir: string, episode: number
 }
 
 function version(job: VideoJobRecord): string {
-  return sha256Hex([job.ownerScope, job.projectId, job.episode, job.shotId, job.taskId, job.requestId, job.fingerprint]);
+  return sha256Hex([
+    job.ownerScope,
+    job.projectId,
+    job.episode,
+    job.shotId,
+    job.taskId,
+    job.requestId,
+    job.fingerprint
+  ]);
 }
 
 function fileStem(job: VideoJobRecord): string {
-  const safe = (s: string) => Array.from(s.replace(/[^\p{L}\p{N}_-]/gu, '_')).slice(0, 24).join('');
+  const safe = (s: string) =>
+    Array.from(s.replace(/[^\p{L}\p{N}_-]/gu, '_'))
+      .slice(0, 24)
+      .join('');
   return `${safe(job.shotId)}-任务${safe(job.taskId || job.requestId)}-${version(job).slice(0, 20)}`;
 }
 
@@ -105,8 +116,11 @@ function videoExtension(header: Buffer): string {
   try {
     const format = detectMediaFormat(header);
     // Still-image ISO BMFF files also contain 'ftyp' at offset 4.
-    if (format.category === 'video' && (format.extension !== '.mp4' ||
-        /^(?:isom|iso[2-9]|mp4[12]|avc1|hvc1|hev1|dash|M4V |MSNV|F4V )$/.test(header.toString('latin1', 8, 12)))) {
+    if (
+      format.category === 'video' &&
+      (format.extension !== '.mp4' ||
+        /^(?:isom|iso[2-9]|mp4[12]|avc1|hvc1|hev1|dash|M4V |MSNV|F4V )$/.test(header.toString('latin1', 8, 12)))
+    ) {
       return format.extension;
     }
   } catch {
@@ -129,18 +143,21 @@ async function streamVideo(response: Response, file: FileHandle, signal: AbortSi
   let extension: string | undefined;
   const header = Buffer.alloc(HEADER_BYTES);
   const hash = createHash('sha256');
-  await response.body.pipeTo(new WritableStream<Uint8Array>({
-    async write(chunk) {
-      if (total + chunk.byteLength > MAX_BYTES) throw new DownloadError(tooLarge);
-      if (total < HEADER_BYTES) {
-        header.set(chunk.subarray(0, HEADER_BYTES - total), total);
-        if (total + chunk.byteLength >= HEADER_BYTES) extension = videoExtension(header);
+  await response.body.pipeTo(
+    new WritableStream<Uint8Array>({
+      async write(chunk) {
+        if (total + chunk.byteLength > MAX_BYTES) throw new DownloadError(tooLarge);
+        if (total < HEADER_BYTES) {
+          header.set(chunk.subarray(0, HEADER_BYTES - total), total);
+          if (total + chunk.byteLength >= HEADER_BYTES) extension = videoExtension(header);
+        }
+        total += chunk.byteLength;
+        hash.update(chunk);
+        await file.writeFile(chunk);
       }
-      total += chunk.byteLength;
-      hash.update(chunk);
-      await file.writeFile(chunk);
-    }
-  }), { signal });
+    }),
+    { signal }
+  );
   if (!extension || (declared !== undefined && declared !== total) || (await file.stat()).size !== total) {
     throw new DownloadError('视频内容为空或长度不符，下载不完整');
   }
@@ -156,7 +173,8 @@ async function publish(temp: string, base: string, extension: string): Promise<s
       try {
         await link(temp, path);
       } catch (err) {
-        if (!['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'ENOSYS'].includes((err as NodeJS.ErrnoException).code ?? '')) throw err;
+        if (!['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'ENOSYS'].includes((err as NodeJS.ErrnoException).code ?? ''))
+          throw err;
         await copyFile(temp, path, constants.COPYFILE_EXCL);
       }
       return path;
@@ -168,13 +186,15 @@ async function publish(temp: string, base: string, extension: string): Promise<s
 }
 
 async function downloadOne(opts: DownloadOptions, input: VideoJobRecord, signal: AbortSignal) {
-  if (!isTrustedMediaUrl(input.videoUrl!, opts.extraAllowedHosts)) throw new DownloadError('视频地址不在受信任媒体域名内');
+  if (!isTrustedMediaUrl(input.videoUrl!, opts.extraAllowedHosts))
+    throw new DownloadError('视频地址不在受信任媒体域名内');
   signal.throwIfAborted();
   const job = await currentJob(opts.repository, input);
   const root = await realpath(opts.workspaceRoot);
   const dir = await episodeDirectory(root, opts.outputDir, job.episode);
   const relativeDir = relative(root, dir).replaceAll('\\', '/');
-  if (await reusable(job, relativeDir, dir, signal)) return { status: 'skipped' as const, relativePath: job.videoLocalPath };
+  if (await reusable(job, relativeDir, dir, signal))
+    return { status: 'skipped' as const, relativePath: job.videoLocalPath };
 
   signal.throwIfAborted();
   const response = await (opts.fetchImpl ?? fetch)(job.videoUrl!, { redirect: 'error', credentials: 'omit', signal });
@@ -204,7 +224,7 @@ async function downloadOne(opts: DownloadOptions, input: VideoJobRecord, signal:
     } catch (err) {
       // StudioRepository updates its map before flushing. Restore that entry on a
       // failed flush, but never roll back a newer update from another operation.
-      if (await opts.repository.getJob(job.requestId) === saved) {
+      if ((await opts.repository.getJob(job.requestId)) === saved) {
         await opts.repository.upsertJob(latest).catch(() => {});
       }
       throw err;
@@ -235,8 +255,13 @@ export async function downloadFinishedVideos(opts: DownloadOptions): Promise<Dow
       report.items.push({ ...id, ...result });
       report[result.status]++;
     } catch (err) {
-      const error = opts.signal?.aborted ? '下载已取消' : timeout.aborted ? '视频下载超时' :
-        err instanceof DownloadError ? err.message : '视频下载或本地保存失败，请检查网络、磁盘及目录权限';
+      const error = opts.signal?.aborted
+        ? '下载已取消'
+        : timeout.aborted
+          ? '视频下载超时'
+          : err instanceof DownloadError
+            ? err.message
+            : '视频下载或本地保存失败，请检查网络、磁盘及目录权限';
       report.items.push({ ...id, status: 'failed', error });
       report.failed++;
     }

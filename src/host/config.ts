@@ -15,7 +15,9 @@ export interface JiangxuConfig {
   defaultTemplateId?: string;
 }
 
-export const DEFAULT_CONFIG: Required<Pick<JiangxuConfig, 'defaultMaxSeconds' | 'defaultResolution' | 'defaultAspectRatio' | 'defaultTemplateId'>> = {
+export const DEFAULT_CONFIG: Required<
+  Pick<JiangxuConfig, 'defaultMaxSeconds' | 'defaultResolution' | 'defaultAspectRatio' | 'defaultTemplateId'>
+> = {
   defaultMaxSeconds: 45,
   defaultResolution: '480p',
   defaultAspectRatio: '9:16',

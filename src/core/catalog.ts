@@ -35,7 +35,15 @@ export function buildCatalog(plan: {
   const conflicts: CatalogProblem[] = [];
   for (const asset of plan.assetsCatalog) {
     if (!asset.refKey || byKey.has(asset.refKey)) continue;
-    const text = [asset.label, asset.baseName, asset.state, ...asset.sceneTags, asset.id, asset.refKey, asset.localPath];
+    const text = [
+      asset.label,
+      asset.baseName,
+      asset.state,
+      ...asset.sceneTags,
+      asset.id,
+      asset.refKey,
+      asset.localPath
+    ];
     byKey.set(asset.refKey, { asset, shotIndices: [], searchText: normalizeSearch(text.join(' ')) });
   }
 
@@ -48,7 +56,13 @@ export function buildCatalog(plan: {
       if (ref.confidence === 'missing' || ref.confidence === 'ambiguous') {
         if (ref.extra) {
           hasInvalidExtra = true;
-          missing.push({ shotIndex, code: 'EXTRA_ASSET_INVALID', slotKey: ref.slotKey, warning: false, extraKey: ref.refKey });
+          missing.push({
+            shotIndex,
+            code: 'EXTRA_ASSET_INVALID',
+            slotKey: ref.slotKey,
+            warning: false,
+            extraKey: ref.refKey
+          });
         } else {
           const code = ref.confidence === 'missing' ? 'MISSING_ASSET' : 'AMBIGUOUS_ASSET';
           slots.set(ref.slotKey, { shotIndex, code, slotKey: ref.slotKey, warning: false });
@@ -65,8 +79,11 @@ export function buildCatalog(plan: {
         slots.set(slotKey ?? code, { shotIndex, code, slotKey, warning });
       } else if (code === 'DUPLICATE_ASSET') {
         conflicts.push({ shotIndex, code, slotKey, warning });
-      } else if (code === 'EXTRA_ASSET_INVALID' && !hasInvalidExtra &&
-                 !shot.references.some((ref) => ref.kind === 'blocking_plate' && ref.confidence === 'missing')) {
+      } else if (
+        code === 'EXTRA_ASSET_INVALID' &&
+        !hasInvalidExtra &&
+        !shot.references.some((ref) => ref.kind === 'blocking_plate' && ref.confidence === 'missing')
+      ) {
         missing.push({ shotIndex, code, slotKey, warning });
       }
     }
@@ -79,8 +96,15 @@ export function buildCatalog(plan: {
   return { entries, used, missing, conflicts };
 }
 
-export function filterCatalog(entries: readonly CatalogEntry[], filter: CatalogFilter, currentIndex = -1): CatalogEntry[] {
-  const terms = normalizeSearch(filter.query ?? '').trim().split(/\s+/).filter(Boolean);
+export function filterCatalog(
+  entries: readonly CatalogEntry[],
+  filter: CatalogFilter,
+  currentIndex = -1
+): CatalogEntry[] {
+  const terms = normalizeSearch(filter.query ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
   return entries.filter(({ asset, shotIndices, searchText }) => {
     if (filter.kind && filter.kind !== 'all' && asset.kind !== filter.kind) return false;
     if (filter.source && filter.source !== 'all' && asset.source !== filter.source) return false;
@@ -96,7 +120,8 @@ export function extraAction(asset: CatalogAsset, shot?: Pick<ShotPlan, 'referenc
   if (!shot) return 'no-shot';
   if (shot.references.some((r) => r.extra && r.refKey === asset.refKey)) return 'remove';
   const media = asset.url || asset.digest || asset.localPath;
-  if (shot.references.some((r) => r.refKey === asset.refKey || (media && media === (r.url || r.digest || r.localPath)))) return 'in-use';
+  if (shot.references.some((r) => r.refKey === asset.refKey || (media && media === (r.url || r.digest || r.localPath))))
+    return 'in-use';
   return 'add';
 }
 

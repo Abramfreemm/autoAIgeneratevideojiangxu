@@ -14,11 +14,17 @@ export function isPreviewSource(src: string): boolean {
 }
 
 export async function readImageSource(
-  asset: ImageRef, workspaceDir: string, call: StudioPanelProps['call'], signal?: AbortSignal
+  asset: ImageRef,
+  workspaceDir: string,
+  call: StudioPanelProps['call'],
+  signal?: AbortSignal
 ): Promise<string> {
   signal?.throwIfAborted();
   if (asset.localPath) {
-    const result = await call({ action: 'preview_local_image', args: { workspaceDir, localPath: asset.localPath } }, signal);
+    const result = await call(
+      { action: 'preview_local_image', args: { workspaceDir, localPath: asset.localPath } },
+      signal
+    );
     signal?.throwIfAborted();
     if (typeof result?.dataUri === 'string' && localImage.test(result.dataUri)) return result.dataUri;
     // Do not silently replace a missing or changed local reference with a remote image.
@@ -71,7 +77,7 @@ export class ThumbCache {
       job = { load, listeners: new Set(), controller: new AbortController(), started: false };
       this.pending.set(key, job);
     }
-    const listener: Listener = src => notify(src);
+    const listener: Listener = (src) => notify(src);
     job.listeners.add(listener);
     this.pump();
     return () => {
@@ -110,7 +116,11 @@ export class ThumbCache {
 
   private async run(key: string, job: Pending) {
     let src: string | null = null;
-    try { src = await job.load(job.controller.signal); } catch { /* retries start a fresh job */ }
+    try {
+      src = await job.load(job.controller.signal);
+    } catch {
+      /* retries start a fresh job */
+    }
     this.active--;
     // A cancelled request may finish after another consumer requested the same path.
     if (this.pending.get(key) === job) {

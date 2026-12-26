@@ -18,11 +18,22 @@ export function PreviewImage({ src, label, close, t }: PreviewProps) {
       if (returnFocus instanceof HTMLElement && returnFocus.isConnected) returnFocus.focus({ preventScroll: true });
     };
   }, []);
-  return h('dialog', {
-    className: 'jx-preview', ref: dialog, 'aria-label': label,
-    onCancel: (event: React.SyntheticEvent) => { event.preventDefault(); close(); },
-    onClick: (event: React.MouseEvent) => { if (event.target === event.currentTarget) close(); }
-  }, h(ZoomView, { key: src, src, label, t, close, dismiss }));
+  return h(
+    'dialog',
+    {
+      className: 'jx-preview',
+      ref: dialog,
+      'aria-label': label,
+      onCancel: (event: React.SyntheticEvent) => {
+        event.preventDefault();
+        close();
+      },
+      onClick: (event: React.MouseEvent) => {
+        if (event.target === event.currentTarget) close();
+      }
+    },
+    h(ZoomView, { key: src, src, label, t, close, dismiss })
+  );
 }
 
 function ZoomView({ src, label, t, close, dismiss }: PreviewProps & { dismiss: React.RefObject<HTMLButtonElement> }) {
@@ -40,7 +51,8 @@ function ZoomView({ src, label, t, close, dismiss }: PreviewProps & { dismiss: R
     const el = stage.current;
     if (!el || !size) return;
     const measure = () => {
-      if (el.clientWidth && el.clientHeight) setFit(Math.min(1, el.clientWidth / size.width, el.clientHeight / size.height));
+      if (el.clientWidth && el.clientHeight)
+        setFit(Math.min(1, el.clientWidth / size.width, el.clientHeight / size.height));
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
@@ -67,40 +79,100 @@ function ZoomView({ src, label, t, close, dismiss }: PreviewProps & { dismiss: R
   }, [scale, size]);
 
   const shortcuts: Record<string, () => void> = {
-    '+': () => change(scale * 1.25), '=': () => change(scale * 1.25), '-': () => change(scale / 1.25),
-    '0': () => change(null), '1': () => change(1)
+    '+': () => change(scale * 1.25),
+    '=': () => change(scale * 1.25),
+    '-': () => change(scale / 1.25),
+    '0': () => change(null),
+    '1': () => change(1)
   };
   const keyDown = (e: React.KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing) return;
     const action = shortcuts[e.key];
-    if (action) { e.preventDefault(); e.stopPropagation(); action(); }
+    if (action) {
+      e.preventDefault();
+      e.stopPropagation();
+      action();
+    }
   };
-  const control = (name: string, key: string, text = name, disabled = false) => h('button', {
-    type: 'button', className: 'jx-btn', title: `${name} (${key})`, 'aria-label': name,
-    disabled: !size || disabled, onClick: shortcuts[key]
-  }, text);
-  return h(React.Fragment, null,
-    h('div', { className: 'jx-preview-header', onKeyDown: keyDown },
+  const control = (name: string, key: string, text = name, disabled = false) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        className: 'jx-btn',
+        title: `${name} (${key})`,
+        'aria-label': name,
+        disabled: !size || disabled,
+        onClick: shortcuts[key]
+      },
+      text
+    );
+  return h(
+    React.Fragment,
+    null,
+    h(
+      'div',
+      { className: 'jx-preview-header', onKeyDown: keyDown },
       h('strong', { title: label }, label),
-      !broken && h('div', { className: 'jx-preview-tools' },
-        control(t('zoomOut'), '-', '−', scale <= min),
-        h('output', null, size ? `${Math.round(scale * 100)}%` : '—'),
-        control(t('zoomIn'), '+', '+', scale >= 8),
-        control(t('zoomFit'), '0'), control(t('zoomActual'), '1')),
-      h('button', { type: 'button', ref: dismiss, className: 'jx-btn', title: `${t('close')} (Esc)`, onClick: close }, t('close'))),
-    h('div', { className: 'jx-preview-stage', ref: stage, tabIndex: 0, onKeyDown: keyDown, 'aria-label': label },
-      broken ? h('p', { className: 'jx-warn', role: 'alert' }, t('broken'), ' ',
-        isPreviewSource(src) && h('button', { className: 'jx-btn', type: 'button', onClick: () => {
-          setBroken(false); retry(); dismiss.current?.focus();
-        } }, t('imageRetry'))) : h(React.Fragment, null,
-        !size && h('p', { className: 'jx-muted', role: 'status' }, t('imageLoading')),
-        h('img', {
-          key: attempt, alt: label, referrerPolicy: 'no-referrer', decoding: 'async', src,
-          style: size ? { width: Math.max(1, Math.floor(size.width * scale)) } : { display: 'none' },
-          onLoad: (e: React.SyntheticEvent<HTMLImageElement>) => {
-            const { naturalWidth: width, naturalHeight: height } = e.currentTarget;
-            if (width && height) setSize({ width, height }); else setBroken(true);
-          },
-          onError: () => setBroken(true)
-        }))));
+      !broken &&
+        h(
+          'div',
+          { className: 'jx-preview-tools' },
+          control(t('zoomOut'), '-', '−', scale <= min),
+          h('output', null, size ? `${Math.round(scale * 100)}%` : '—'),
+          control(t('zoomIn'), '+', '+', scale >= 8),
+          control(t('zoomFit'), '0'),
+          control(t('zoomActual'), '1')
+        ),
+      h(
+        'button',
+        { type: 'button', ref: dismiss, className: 'jx-btn', title: `${t('close')} (Esc)`, onClick: close },
+        t('close')
+      )
+    ),
+    h(
+      'div',
+      { className: 'jx-preview-stage', ref: stage, tabIndex: 0, onKeyDown: keyDown, 'aria-label': label },
+      broken
+        ? h(
+            'p',
+            { className: 'jx-warn', role: 'alert' },
+            t('broken'),
+            ' ',
+            isPreviewSource(src) &&
+              h(
+                'button',
+                {
+                  className: 'jx-btn',
+                  type: 'button',
+                  onClick: () => {
+                    setBroken(false);
+                    retry();
+                    dismiss.current?.focus();
+                  }
+                },
+                t('imageRetry')
+              )
+          )
+        : h(
+            React.Fragment,
+            null,
+            !size && h('p', { className: 'jx-muted', role: 'status' }, t('imageLoading')),
+            h('img', {
+              key: attempt,
+              alt: label,
+              referrerPolicy: 'no-referrer',
+              decoding: 'async',
+              src,
+              style: size ? { width: Math.max(1, Math.floor(size.width * scale)) } : { display: 'none' },
+              onLoad: (e: React.SyntheticEvent<HTMLImageElement>) => {
+                const { naturalWidth: width, naturalHeight: height } = e.currentTarget;
+                if (width && height) setSize({ width, height });
+                else setBroken(true);
+              },
+              onError: () => setBroken(true)
+            })
+          )
+    )
+  );
 }

@@ -9,10 +9,7 @@ export interface VoiceDecision {
   evidence: string;
 }
 
-export function separateVisibility(
-  shot: BlockingShotInput,
-  aliases: Record<string, string>
-): VoiceDecision[] {
+export function separateVisibility(shot: BlockingShotInput, aliases: Record<string, string>): VoiceDecision[] {
   const canonical = (n: string) => aliases[n] ?? n;
   const voices = new Set((shot.voiceOnly ?? []).map(canonical));
   const roster = new Map<string, BlockingActorInput>();
@@ -24,9 +21,7 @@ export function separateVisibility(
     const tag = p.voice ?? '';
     if (tag) audio.add(name);
     const visible =
-      p.visible !== undefined
-        ? p.visible
-        : Boolean(p.visualEvidence) || !(voices.has(name) || AUDIO_TAG_RE.test(tag));
+      p.visible !== undefined ? p.visible : Boolean(p.visualEvidence) || !(voices.has(name) || AUDIO_TAG_RE.test(tag));
 
     if (!visible) {
       audio.add(name);

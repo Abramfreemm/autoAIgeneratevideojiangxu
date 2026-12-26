@@ -4,13 +4,9 @@ import { JiangxuError } from './errors.ts';
  * Parses an episode selection such as "1-10", "1,3,5-8" or "1、3-5"
  * into a sorted unique list of 1-based episode numbers. Empty input means all.
  */
-export function parseEpisodeSelection(
-  input: string | number[] | undefined | null
-): number[] | undefined {
+export function parseEpisodeSelection(input: string | number[] | undefined | null): number[] | undefined {
   if (input == null) return undefined;
-  const tokens: string[] = Array.isArray(input)
-    ? input.map(String)
-    : String(input).split(/[，,、\s]+/);
+  const tokens: string[] = Array.isArray(input) ? input.map(String) : String(input).split(/[，,、\s]+/);
   const result = new Set<number>();
 
   for (const raw of tokens) {

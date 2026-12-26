@@ -12,8 +12,7 @@ const ROOM_TEMPLATES = ['办公室', '客厅', '病房', '餐厅'] as const;
 
 const ENTER_PATTERN =
   '推门(?:快步)?(?:而入|走入|进入)|走进办公室|推开办公室的门|冲进办公室|走了进来|走进来|推门进来|走进';
-const EXIT_PATTERN =
-  '走出办公室|退出办公室|离开办公室|退出房间|转身离去|走了出去|转身离开|离开$';
+const EXIT_PATTERN = '走出办公室|退出办公室|离开办公室|退出房间|转身离去|走了出去|转身离开|离开$';
 
 const POSE_MAP: Record<string, string> = {
   站起身: '站',
@@ -94,9 +93,7 @@ export function parseScenes(rawLines: string[], warnings: string[]): ParsedScene
     heads.push({ idx: i, ep, num, text });
   }
 
-  const starts = heads
-    .map((h, j) => (h.ep === 1 && h.num === 1 ? j : -1))
-    .filter((j) => j >= 0);
+  const starts = heads.map((h, j) => (h.ep === 1 && h.num === 1 ? j : -1)).filter((j) => j >= 0);
 
   let selectedHeads = heads;
   if (starts.length > 1) {
@@ -133,18 +130,20 @@ export function parseScenes(rawLines: string[], warnings: string[]): ParsedScene
 
     const endIdx = j + 1 < selectedHeads.length ? selectedHeads[j + 1]!.idx : effectiveLines.length;
     let text = h.text.split(CAST_LINE_RE)[0]?.trim() ?? '';
-    const period='深夜|黄昏|清晨|早晨|傍晚|凌晨|午后|下午|上午|正午|白天|日间|夜间|雪日|日|夜|晚|晨|昏';
+    const period = '深夜|黄昏|清晨|早晨|傍晚|凌晨|午后|下午|上午|正午|白天|日间|夜间|雪日|日|夜|晚|晨|昏';
     if (/[^ ]+[/／][内外]/.test(text) && text.includes(' ')) {
       text = text.replace(/ [^ ]+[/／][内外](?:—外)?(?:（.*）)?$/, (match) =>
         new RegExp(`^ (?:${period})`).test(match) ? match : ''
       );
     }
-    const marker=`(?:(${period})[\\s/／·]*[内外]|[内外][\\s/／·]*(${period}))`;
-    const leading=new RegExp(`^${marker}\\s*`),trailing=new RegExp(`[\\s·]*${marker}$`);
-    const mark=leading.exec(text)??trailing.exec(text);
-    const timeMatch=mark ? [mark[1]??mark[2]??''] : new RegExp(`(?:${period})`).exec(text);
-    let place = text
-      .replace(leading,'').replace(trailing,'')
+    const marker = `(?:(${period})[\\s/／·]*[内外]|[内外][\\s/／·]*(${period}))`;
+    const leading = new RegExp(`^${marker}\\s*`),
+      trailing = new RegExp(`[\\s·]*${marker}$`);
+    const mark = leading.exec(text) ?? trailing.exec(text);
+    const timeMatch = mark ? [mark[1] ?? mark[2] ?? ''] : new RegExp(`(?:${period})`).exec(text);
+    const place = text
+      .replace(leading, '')
+      .replace(trailing, '')
       .replace(/^[\s：:]+|[\s：:]+$/g, '');
 
     const rawBody: Array<[number, string]> = [];
@@ -215,9 +214,7 @@ export function inspectScene(
     } else if (t.includes('：') || t.includes(':')) {
       dialogue.push([line, t]);
       const head = t.split(/[:：]/, 1)[0] ?? '';
-      const nameClean = cleanActorToken(
-        cleanActorToken(head).replace(/(?:VO|OS|心声|画外音).*/i, '')
-      );
+      const nameClean = cleanActorToken(cleanActorToken(head).replace(/(?:VO|OS|心声|画外音).*/i, ''));
       if (
         !/^[\u4e00-\u9fa5A-Za-z·甲乙丙丁0-9]{1,8}$/.test(nameClean) ||
         ['字幕', '音效', '特写', '镜头', '注', '人物', '时间', '地点'].includes(nameClean)
@@ -256,11 +253,7 @@ export function rankCast(scenes: ParsedScene[]): string[] {
     scores.set(name, (scores.get(name) ?? 0) + weight);
   };
   for (const s of scenes) {
-    const presentSet = new Set<string>([
-      ...Object.keys(s.listed),
-      ...s.speech,
-      ...Object.keys(s.sounds)
-    ]);
+    const presentSet = new Set<string>([...Object.keys(s.listed), ...s.speech, ...Object.keys(s.sounds)]);
     for (const n of presentSet) bump(n, 1);
     for (const n of s.speech) bump(n, 1);
   }
@@ -328,7 +321,9 @@ export function planSceneShot(
       warnings.push(`${s.scene} 行${line} 插镜/蒙太奇待核：检测到快镜头/蒙太奇/特写镜头，请核对该句应出镜的主体`);
     }
     if (/闪回|回忆开始|切回|梦境/.test(t)) {
-      warnings.push(`${s.scene} 行${line} 时空切换待核：检测到“闪回/回忆/切回/梦境”等词，后续站位按新时空处理，请核对闪回角色与场景参考图`);
+      warnings.push(
+        `${s.scene} 行${line} 时空切换待核：检测到“闪回/回忆/切回/梦境”等词，后续站位按新时空处理，请核对闪回角色与场景参考图`
+      );
       continue;
     }
 
@@ -368,7 +363,9 @@ export function planSceneShot(
         } else if (room && verb.slice(2) in room.spots) {
           ev.to = { [n]: verb.slice(2) };
         } else {
-          warnings.push(`${s.scene} 行${line} 站位未定位：“${clause.slice(0, 36)}”未匹配到当前场景布局落点，已沿用上一站位；如需精准定位，可在工程“校订.json”的 layouts/locations 中补充锚点或调整动作描述`);
+          warnings.push(
+            `${s.scene} 行${line} 站位未定位：“${clause.slice(0, 36)}”未匹配到当前场景布局落点，已沿用上一站位；如需精准定位，可在工程“校订.json”的 layouts/locations 中补充锚点或调整动作描述`
+          );
           continue;
         }
       } else if (room && '办公桌前' in room.spots && /(?:放|拍|摔|搁).*办公桌上/.test(clause)) {
@@ -395,7 +392,10 @@ export function planSceneShot(
     const tag = s.sounds[n];
     if (tag && !proof.has(n) && !s.speech.has(n)) {
       voices.push(n);
-      if (!offScreen.has(n)) warnings.push(`${s.scene} 仅声待核 ${n}：剧本中该角色只有画外音/声音记录，未检测到入画动作，当前按画外声处理；请确认是否需要其入画（需要则在校订.json补充出场或站位）`);
+      if (!offScreen.has(n))
+        warnings.push(
+          `${s.scene} 仅声待核 ${n}：剧本中该角色只有画外音/声音记录，未检测到入画动作，当前按画外声处理；请确认是否需要其入画（需要则在校订.json补充出场或站位）`
+        );
       continue;
     }
     const initial = firstEvent.get(n);
@@ -404,9 +404,7 @@ export function planSceneShot(
         tag &&
         s.dialogue.some(
           ([k, text]) =>
-            k < (initial.line ?? 0) &&
-            text.startsWith(n) &&
-            AUDIO_TAG_RE.test(text.split(/[:：]/, 1)[0] ?? '')
+            k < (initial.line ?? 0) && text.startsWith(n) && AUDIO_TAG_RE.test(text.split(/[:：]/, 1)[0] ?? '')
         )
       ) {
         voices.push(n);
@@ -434,10 +432,7 @@ export function planSceneShot(
       if (people.length === 0 && '办公桌后' in room.spots) {
         actor.at = '办公桌后';
       } else {
-        actor.at =
-          Object.keys(room.spots).find((k) => k !== '门口' && !usedSpots.has(k)) ??
-          room.entry ??
-          '门口';
+        actor.at = Object.keys(room.spots).find((k) => k !== '门口' && !usedSpots.has(k)) ?? room.entry ?? '门口';
       }
     }
     people.push(actor);

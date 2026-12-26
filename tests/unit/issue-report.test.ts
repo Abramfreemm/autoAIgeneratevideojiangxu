@@ -16,17 +16,10 @@ test('buildIssueReport writes per-shot blocking records with reference status an
   try {
     await writeFile(
       join(workspace, '报告测试.txt'),
-      [
-        '1-1 房间 内 日',
-        '人物：缺图角色',
-        '△ 缺图角色坐下。',
-        '缺图角色：测试台词。'
-      ].join('\n'),
+      ['1-1 房间 内 日', '人物：缺图角色', '△ 缺图角色坐下。', '缺图角色：测试台词。'].join('\n'),
       'utf8'
     );
-    const modelsSnap = JSON.parse(
-      await readFile(resolve(here, '../fixtures/models-live-snapshot.json'), 'utf8')
-    );
+    const modelsSnap = JSON.parse(await readFile(resolve(here, '../fixtures/models-live-snapshot.json'), 'utf8'));
     const modelPool = normalizeVideoModelsCatalog(modelsSnap, 6);
     const templates = await PromptTemplateRegistry.loadDefault();
     const plan = await buildProjectPlan({

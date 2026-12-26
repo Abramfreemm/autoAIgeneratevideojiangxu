@@ -20,9 +20,15 @@ export interface ShotBrowserProps {
 
 const PAGE_SIZE = 24;
 const statuses = {
-  ready: ['可选', 'Ready'], done: ['已完成', 'Done'], running: ['处理中', 'In progress'],
-  tail: ['待尾帧', 'Awaiting frame'], blocked: ['有阻塞', 'Blocked'], model: ['待选模型', 'No model'],
-  failed: ['失败', 'Failed'], unknown: ['待核对', 'Unconfirmed'], warning: ['有提示', 'Warning']
+  ready: ['可选', 'Ready'],
+  done: ['已完成', 'Done'],
+  running: ['处理中', 'In progress'],
+  tail: ['待尾帧', 'Awaiting frame'],
+  blocked: ['有阻塞', 'Blocked'],
+  model: ['待选模型', 'No model'],
+  failed: ['失败', 'Failed'],
+  unknown: ['待核对', 'Unconfirmed'],
+  warning: ['有提示', 'Warning']
 } as const;
 type Status = keyof typeof statuses;
 
@@ -30,15 +36,32 @@ const paths = {
   strip: 'M3 4h18v16H3zM8 4v16M3 9h5m-5 6h5m4-6h5m-5 6h5',
   locate: 'M12 2v5m0 10v5M2 12h5m10 0h5M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM11 12h2',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6',
-  clear: 'M6 6l12 12M18 6 6 18', prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7',
+  clear: 'M6 6l12 12M18 6 6 18',
+  prev: 'M15 5l-7 7 7 7',
+  next: 'M9 5l7 7-7 7',
   scene: 'M3 10V4h18v16H3v-5l5-5 6 6 3-3 4 4M16 8h1',
   cast: 'M4 21a8 8 0 0 1 16 0M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
   enlarge: 'M3 10V3h7m4 0h7v7m0 4v7h-7m-4 0H3v-7',
-  warning: 'M12 3 2 21h20ZM12 9v5m0 3v.1', check: 'M4 12l5 5L20 6',
+  warning: 'M12 3 2 21h20ZM12 9v5m0 3v.1',
+  check: 'M4 12l5 5L20 6',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2'
 };
 function Icon({ name, size = 15 }: { name: keyof typeof paths; size?: number }) {
-  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
 }
 
 function indexShots(rows: ShotPlan[], jobs: VideoJobRecord[]) {
@@ -49,55 +72,127 @@ function indexShots(rows: ShotPlan[], jobs: VideoJobRecord[]) {
   });
 }
 
-function ShotImages({ shot, catalog, onOpen, disabled, lang }: Pick<ShotBrowserProps, 'catalog' | 'onOpen' | 'disabled' | 'lang'> & { shot: ShotPlan }) {
+function ShotImages({
+  shot,
+  catalog,
+  onOpen,
+  disabled,
+  lang
+}: Pick<ShotBrowserProps, 'catalog' | 'onOpen' | 'disabled' | 'lang'> & { shot: ShotPlan }) {
   const zh = lang === 'zh';
   // Only explicitly resolved non-extra slots represent the scene and cast. A suggestion is preview-only.
   const slot = shot.references.find((ref) => ref.kind === 'scene' && !ref.extra);
   const scene = slot && isBound(slot) ? slot : undefined;
-  const candidate = React.useMemo(() => slot && !scene ? suggestions(shot, slot, catalog)[0] : undefined, [slot, scene, shot, catalog]);
-  const pending = slot?.confidence === 'ambiguous' || shot.issues.some(i => i.code === 'AMBIGUOUS_ASSET' && i.slotKey?.startsWith('场景·'));
-  const missing = pending ? (zh ? '待选场景' : 'Pick scene') : (zh ? '缺场景图' : 'No scene');
+  const candidate = React.useMemo(
+    () => (slot && !scene ? suggestions(shot, slot, catalog)[0] : undefined),
+    [slot, scene, shot, catalog]
+  );
+  const pending =
+    slot?.confidence === 'ambiguous' ||
+    shot.issues.some((i) => i.code === 'AMBIGUOUS_ASSET' && i.slotKey?.startsWith('场景·'));
+  const missing = pending ? (zh ? '待选场景' : 'Pick scene') : zh ? '缺场景图' : 'No scene';
   const cast = new Map<string, ResolvedReference | undefined>();
-  for (const ref of shot.references) if (ref.kind === 'character' && !ref.extra) cast.set(ref.slotKey.startsWith('人物·')?ref.slotKey.slice(3):ref.name, ref);
+  for (const ref of shot.references)
+    if (ref.kind === 'character' && !ref.extra)
+      cast.set(ref.slotKey.startsWith('人物·') ? ref.slotKey.slice(3) : ref.name, ref);
   // With “allow missing” enabled the planner omits unresolved slots from references.
   for (const name of Object.keys(shot.positions)) if (!cast.has(name)) cast.set(name, undefined);
-  for (const issue of shot.issues) if (issue.slotKey?.startsWith('人物·')) {
-    const name = issue.slotKey.slice(3);
-    if (!cast.has(name)) cast.set(name, undefined);
-  }
+  for (const issue of shot.issues)
+    if (issue.slotKey?.startsWith('人物·')) {
+      const name = issue.slotKey.slice(3);
+      if (!cast.has(name)) cast.set(name, undefined);
+    }
   const actors = [...cast];
   function thumbnail(asset: ResolvedReference | CatalogAsset, kind: string, className: string) {
     const label = `${shot.id} · ${kind} / ${asset.label || kind}`;
-    return <AssetThumb asset={asset} className={className} alt={label} onOpen={() => { if (!disabled) onOpen({ ...asset, label }); }} />;
+    return (
+      <AssetThumb
+        asset={asset}
+        className={className}
+        alt={label}
+        onOpen={() => {
+          if (!disabled) onOpen({ ...asset, label });
+        }}
+      />
+    );
   }
-  return <fieldset className="jx-shot-media" disabled={disabled} aria-label={zh ? '场景与人物参考图' : 'Scene and cast references'}>
-    <div className="jx-shot-frame" data-candidate={!!candidate}>
-      {scene ? thumbnail(scene, zh ? scene.slotKey : 'Scene', 'jx-shot-cover')
-        : candidate ? thumbnail(candidate, zh ? '候选 · 未绑定' : 'Candidate · not bound', 'jx-shot-cover')
-        : <span className="jx-shot-blank jx-shot-cover" role="img" aria-label={missing} data-pending={pending}><Icon name="scene" size={18} />{missing}</span>}
-      {candidate ? <span className="jx-shot-caption" aria-hidden="true"><Icon name="warning" size={12} />{zh ? '候选未绑定' : 'Candidate'}</span>
-        : scene && <span className="jx-shot-caption" aria-hidden="true"><Icon name="enlarge" size={11} />{zh ? '放大' : 'View'}</span>}
-    </div>
-    {!!actors.length && <div className="jx-shot-cast">
-      {actors.slice(0, actors.length > 3 ? 2 : 3).map(([name, asset]) => {
-        const empty = `${name} · ${zh ? '未绑定' : 'Unassigned'}`;
-        return <React.Fragment key={name}>{asset && isBound(asset)
-          ? thumbnail(asset, zh ? asset.slotKey : name, 'jx-shot-portrait')
-          : <span className="jx-shot-blank jx-shot-portrait" role="img" aria-label={empty} title={empty}><Icon name="cast" size={14} /></span>}
-        </React.Fragment>;
-      })}
-      {actors.length > 3 && <span className="jx-shot-more" title={actors.slice(2).map(([name]) => name).join(zh ? '、' : ', ')}>+{actors.length - 2}</span>}
-    </div>}
-  </fieldset>;
+  return (
+    <fieldset
+      className="jx-shot-media"
+      disabled={disabled}
+      aria-label={zh ? '场景与人物参考图' : 'Scene and cast references'}
+    >
+      <div className="jx-shot-frame" data-candidate={!!candidate}>
+        {scene ? (
+          thumbnail(scene, zh ? scene.slotKey : 'Scene', 'jx-shot-cover')
+        ) : candidate ? (
+          thumbnail(candidate, zh ? '候选 · 未绑定' : 'Candidate · not bound', 'jx-shot-cover')
+        ) : (
+          <span className="jx-shot-blank jx-shot-cover" role="img" aria-label={missing} data-pending={pending}>
+            <Icon name="scene" size={18} />
+            {missing}
+          </span>
+        )}
+        {candidate ? (
+          <span className="jx-shot-caption" aria-hidden="true">
+            <Icon name="warning" size={12} />
+            {zh ? '候选未绑定' : 'Candidate'}
+          </span>
+        ) : (
+          scene && (
+            <span className="jx-shot-caption" aria-hidden="true">
+              <Icon name="enlarge" size={11} />
+              {zh ? '放大' : 'View'}
+            </span>
+          )
+        )}
+      </div>
+      {!!actors.length && (
+        <div className="jx-shot-cast">
+          {actors.slice(0, actors.length > 3 ? 2 : 3).map(([name, asset]) => {
+            const empty = `${name} · ${zh ? '未绑定' : 'Unassigned'}`;
+            return (
+              <React.Fragment key={name}>
+                {asset && isBound(asset) ? (
+                  thumbnail(asset, zh ? asset.slotKey : name, 'jx-shot-portrait')
+                ) : (
+                  <span className="jx-shot-blank jx-shot-portrait" role="img" aria-label={empty} title={empty}>
+                    <Icon name="cast" size={14} />
+                  </span>
+                )}
+              </React.Fragment>
+            );
+          })}
+          {actors.length > 3 && (
+            <span
+              className="jx-shot-more"
+              title={actors
+                .slice(2)
+                .map(([name]) => name)
+                .join(zh ? '、' : ', ')}
+            >
+              +{actors.length - 2}
+            </span>
+          )}
+        </div>
+      )}
+    </fieldset>
+  );
 }
 
 /** Scroll only the filmstrip. Opening a project must not scroll the host or the editor. */
 function reveal(track: HTMLOListElement, item: HTMLLIElement | null) {
-  if (!item) { track.scrollTop = 0; track.scrollLeft = 0; return; }
+  if (!item) {
+    track.scrollTop = 0;
+    track.scrollLeft = 0;
+    return;
+  }
   const top = item.offsetTop - track.scrollTop;
   const left = item.offsetLeft - track.scrollLeft;
-  if (top < 0 || top + item.offsetHeight > track.clientHeight) track.scrollTop += top + (item.offsetHeight - track.clientHeight) / 2;
-  if (left < 0 || left + item.offsetWidth > track.clientWidth) track.scrollLeft += left + (item.offsetWidth - track.clientWidth) / 2;
+  if (top < 0 || top + item.offsetHeight > track.clientHeight)
+    track.scrollTop += top + (item.offsetHeight - track.clientHeight) / 2;
+  if (left < 0 || left + item.offsetWidth > track.clientWidth)
+    track.scrollLeft += left + (item.offsetWidth - track.clientWidth) / 2;
 }
 
 const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -107,20 +202,37 @@ function excerpt(plot: string, query: string) {
   const start = query ? normalize(plot).indexOf(query) : -1;
   const end = start + query.length;
   if (start < 0 || normalize(plot.slice(start, end)) !== query) return plot;
-  return <>{start > 3 && '…'}{plot.slice(Math.max(0, start - 3), start)}<mark>{plot.slice(start, end)}</mark>{plot.slice(end)}</>;
+  return (
+    <>
+      {start > 3 && '…'}
+      {plot.slice(Math.max(0, start - 3), start)}
+      <mark>{plot.slice(start, end)}</mark>
+      {plot.slice(end)}
+    </>
+  );
 }
 
-export function ShotBrowser({ rows, catalog, activeIdx, checked, jobs, onPick, onOpen, disabled, lang }: ShotBrowserProps) {
+export function ShotBrowser({
+  rows,
+  catalog,
+  activeIdx,
+  checked,
+  jobs,
+  onPick,
+  onOpen,
+  disabled,
+  lang
+}: ShotBrowserProps) {
   const zh = lang === 'zh';
   const [expanded, setExpanded] = React.useState(false);
-  const toggle=React.useRef<HTMLButtonElement>(null);
-  const indexId=React.useId();
-  const pick=(index:number)=>{
-    if(disabled) return;
-    const accepted=onPick(index);
-    if(accepted===false) return;
-    if(toggle.current?.getClientRects().length){
-      toggle.current.focus({preventScroll:true});
+  const toggle = React.useRef<HTMLButtonElement>(null);
+  const indexId = React.useId();
+  const pick = (index: number) => {
+    if (disabled) return;
+    const accepted = onPick(index);
+    if (accepted === false) return;
+    if (toggle.current?.getClientRects().length) {
+      toggle.current.focus({ preventScroll: true });
       setExpanded(false);
     }
   };
@@ -132,7 +244,10 @@ export function ShotBrowser({ rows, catalog, activeIdx, checked, jobs, onPick, o
   const track = React.useRef<HTMLOListElement>(null);
   const current = React.useRef<HTMLLIElement>(null);
   const shots = React.useMemo(() => indexShots(rows, jobs), [rows, jobs]);
-  const documents = React.useMemo(() => rows.map(s => normalize([s.id, s.heading, s.place, s.timeOfDay, s.source].join(' '))), [rows]);
+  const documents = React.useMemo(
+    () => rows.map((s) => normalize([s.id, s.heading, s.place, s.timeOfDay, s.source].join(' '))),
+    [rows]
+  );
   const episodes = React.useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of rows) counts.set(String(row.episode), (counts.get(String(row.episode)) ?? 0) + 1);
@@ -146,7 +261,17 @@ export function ShotBrowser({ rows, catalog, activeIdx, checked, jobs, onPick, o
   const shotNumber = /^\d+-\d+(?:\.\d+)?$/.test(term);
   const visible = shots.filter(({ shot, index, status, eligible }) => {
     if (selectedEpisode && String(shot.episode) !== selectedEpisode) return false;
-    if (filter && !(filter === 'selected' ? checked.has(shot.id) : filter === 'eligible' ? eligible : filter === 'issues' ? shot.issues.length > 0 : status === filter)) return false;
+    if (
+      filter &&
+      !(filter === 'selected'
+        ? checked.has(shot.id)
+        : filter === 'eligible'
+          ? eligible
+          : filter === 'issues'
+            ? shot.issues.length > 0
+            : status === filter)
+    )
+      return false;
     if (segment) return shot.segmentNo === Number(segment[1]);
     if (shotNumber) return shot.id === term || shot.scene === term;
     return !term || documents[index]!.includes(term);
@@ -162,7 +287,12 @@ export function ShotBrowser({ rows, catalog, activeIdx, checked, jobs, onPick, o
   const at = Math.min(page, Math.max(0, pages - 1));
   const subset = visible.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE);
   const pos = visible.findIndex(({ index }) => index === activeIdx);
-  const reset = () => { setEpisode(''); setFilter(''); setQuery(''); setPage(pageOf(activeIdx)); };
+  const reset = () => {
+    setEpisode('');
+    setFilter('');
+    setQuery('');
+    setPage(pageOf(activeIdx));
+  };
   const locateCurrent = () => {
     if (pos < 0) reset();
     else setPage(pageOf(pos));
@@ -178,97 +308,260 @@ export function ShotBrowser({ rows, catalog, activeIdx, checked, jobs, onPick, o
   React.useLayoutEffect(() => {
     const list = track.current;
     if (!list || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => { if (list.clientWidth && current.current) reveal(list, current.current); });
+    const observer = new ResizeObserver(() => {
+      if (list.clientWidth && current.current) reveal(list, current.current);
+    });
     observer.observe(list);
     return () => observer.disconnect();
   }, []);
 
   const title = zh ? '镜头索引' : 'Shot index';
-  const locate = pos >= 0 ? (zh ? '定位当前段' : 'Locate current shot') : (zh ? '清除筛选并定位当前段' : 'Clear filters and locate current shot');
+  const locate =
+    pos >= 0
+      ? zh
+        ? '定位当前段'
+        : 'Locate current shot'
+      : zh
+        ? '清除筛选并定位当前段'
+        : 'Clear filters and locate current shot';
   const searchLabel = zh ? '搜剧本、地点、镜号或 #段号' : 'Script, place, shot ID or #segment';
   const filters = [
-    ['', zh ? '全部状态' : 'All statuses'], ['selected', zh ? '已选' : 'Selected'], ['eligible', zh ? '可勾选' : 'Eligible'],
+    ['', zh ? '全部状态' : 'All statuses'],
+    ['selected', zh ? '已选' : 'Selected'],
+    ['eligible', zh ? '可勾选' : 'Eligible'],
     ['issues', zh ? '有问题' : 'With issues'],
-    ...(['tail', 'blocked', 'model', 'running', 'done', 'failed', 'unknown', 'warning', 'ready'] as const).map(key => [key, statuses[key][zh ? 0 : 1]])
+    ...(['tail', 'blocked', 'model', 'running', 'done', 'failed', 'unknown', 'warning', 'ready'] as const).map(
+      (key) => [key, statuses[key][zh ? 0 : 1]]
+    )
   ];
-  return <section className="jx-browser" aria-label={title} data-expanded={expanded}>
-    <div className="jx-shot-tools">
-      <div className="jx-shot-bar">
-        <strong><Icon name="strip" size={17} />{title}</strong>
-        <span className="jx-shot-count" role="status">{visible.length} / {rows.length}</span>
-        {active && <button type="button" className="jx-shot-locate" title={`${locate} ${active.id}`} aria-label={`${locate} ${active.id}`} onClick={()=>{setExpanded(true);locateCurrent();}}>
-          <Icon name="locate" /><span><span className="jx-current-word">{zh ? '当前' : 'Current'} </span>{active.id}</span>
-        </button>}
-        <button type="button" ref={toggle} className="jx-index-toggle" aria-expanded={expanded} aria-controls={indexId} onClick={()=>setExpanded(on=>!on)}>
-          {expanded?(zh?'收起':'Less'):(term||filter||selectedEpisode)?(zh?'已筛选':'Filtered'):(zh?'展开筛选':'Browse')}<Icon name="next" size={13}/>
-        </button>
-      </div>
-      <div className="jx-shot-search">
-        <Icon name="search" />
-        <input type="search" ref={search} value={query} aria-label={searchLabel} placeholder={searchLabel} autoComplete="off"
-          onChange={e => { setPage(0); setQuery(e.currentTarget.value); }} onKeyDown={e => {
-            if (e.nativeEvent.isComposing) return;
-            if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); setPage(0); }
-            if (e.key === 'Enter' && term && subset[0] && !disabled) { e.preventDefault(); pick(subset[0].index); }
-          }} />
-        {query && <button type="button" aria-label={zh ? '清除搜索' : 'Clear search'} onClick={() => { setPage(0); setQuery(''); search.current?.focus({ preventScroll: true }); }}><Icon name="clear" /></button>}
-      </div>
-      <div className="jx-shot-filters">
-        <select className="jx-select" aria-label={zh ? '筛选集数' : 'Filter by episode'} value={selectedEpisode}
-          onChange={e => { setPage(0); setEpisode(e.currentTarget.value); }}>
-          <option value="">{zh ? '全部集数' : 'All episodes'}</option>
-          {[...episodes].map(([ep, n]) => <option key={ep} value={ep}>{zh ? `第 ${ep} 集 · ${n} 段` : `Ep. ${ep} · ${n}`}</option>)}
-        </select>
-        <select className="jx-select" aria-label={zh ? '筛选状态' : 'Filter by status'} value={filter}
-          onChange={e => { setPage(0); setFilter(e.currentTarget.value); }}>
-          {filters.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
-      </div>
-      {pages > 1 && <nav className="jx-shot-pages" aria-label={zh ? '镜头分页' : 'Shot pages'}>
-        <button type="button" disabled={!at} onClick={() => setPage(at - 1)}><Icon name="prev" size={13} />{zh ? '上页' : 'Prev'}</button>
-        <select className="jx-select" aria-label={zh ? '跳转页码' : 'Go to page'} value={at} onChange={e => setPage(Number(e.currentTarget.value))}>
-          {Array.from({ length: pages }, (_, i) => <option key={i} value={i}>{i + 1}/{pages} · {i * PAGE_SIZE + 1}–{Math.min(visible.length, (i + 1) * PAGE_SIZE)}</option>)}
-        </select>
-        <button type="button" disabled={at + 1 === pages} onClick={() => setPage(at + 1)}>{zh ? '下页' : 'Next'}<Icon name="next" size={13} /></button>
-      </nav>}
-    </div>
-    {!visible.length && <div className="jx-shot-empty">
-      {rows.length ? (zh ? '没有符合筛选条件的镜头' : 'No matching shots') : (zh ? '尚无镜头' : 'No shots yet')}
-      {!!rows.length && <button type="button" className="jx-btn" onClick={reset}>{zh ? '清除筛选' : 'Clear filters'}</button>}
-    </div>}
-    <ol className="jx-shot-track" id={indexId} ref={track} aria-label={title} start={at * PAGE_SIZE + 1}>
-      {subset.map(({ shot, index, status }, i) => {
-        const isCurrent = index === activeIdx;
-        const plot = shot.source.replace(/^[\s△▲]+/gm, '').replace(/\s+/g, ' ').trim() || shot.beats[0]?.text || shot.heading;
-        const place = [shot.place, shot.timeOfDay].filter(Boolean).join(' · ') || shot.heading;
-        const segmentLabel = zh ? `第${shot.segmentNo}段` : `Segment ${shot.segmentNo}`;
-        const group = groups.get(shot.episode)!;
-        return <li key={shot.id} ref={isCurrent ? current : undefined}>
-          {groups.size > 1 && shot.episode !== subset[i - 1]?.shot.episode && <div className="jx-shot-group">
-            <strong>{zh ? `第 ${shot.episode} 集` : `Episode ${shot.episode}`}</strong>
-            <span>{group.count} {zh ? '段' : 'shots'} · {clock(group.seconds)}</span>
-          </div>}
-          <div className="jx-shot-row" data-current={isCurrent}>
-            <ShotImages shot={shot} catalog={catalog} onOpen={onOpen} lang={lang} disabled={disabled} />
-            <button type="button" className="jx-shot-pick" disabled={disabled} aria-current={isCurrent || undefined}
-              onClick={() => pick(index)} title={`${shot.id} · ${segmentLabel} · ${shot.heading}\n${plot}`}>
-              <span className="jx-shot-meta"><strong>{shot.id}</strong><span aria-label={segmentLabel}>#{String(shot.segmentNo).padStart(2, '0')}</span>
-                <b><Icon name="clock" size={12} />{shot.duration}s</b></span>
-              <span className="jx-shot-place">{place}</span>
-              <span className="jx-shot-plot">{excerpt(plot, term)}</span>
-              <span className="jx-shot-flags">
-                <span data-status={status}>{status === 'done' && <Icon name="check" size={13} />}{statuses[status][zh ? 0 : 1]}</span>
-                {checked.has(shot.id) && <span className="jx-shot-checked"><Icon name="check" size={13} />{zh ? '已选' : 'Selected'}</span>}
+  return (
+    <section className="jx-browser" aria-label={title} data-expanded={expanded}>
+      <div className="jx-shot-tools">
+        <div className="jx-shot-bar">
+          <strong>
+            <Icon name="strip" size={17} />
+            {title}
+          </strong>
+          <span className="jx-shot-count" role="status">
+            {visible.length} / {rows.length}
+          </span>
+          {active && (
+            <button
+              type="button"
+              className="jx-shot-locate"
+              title={`${locate} ${active.id}`}
+              aria-label={`${locate} ${active.id}`}
+              onClick={() => {
+                setExpanded(true);
+                locateCurrent();
+              }}
+            >
+              <Icon name="locate" />
+              <span>
+                <span className="jx-current-word">{zh ? '当前' : 'Current'} </span>
+                {active.id}
               </span>
             </button>
-          </div>
-        </li>;
-      })}
-    </ol>
-  </section>;
+          )}
+          <button
+            type="button"
+            ref={toggle}
+            className="jx-index-toggle"
+            aria-expanded={expanded}
+            aria-controls={indexId}
+            onClick={() => setExpanded((on) => !on)}
+          >
+            {expanded
+              ? zh
+                ? '收起'
+                : 'Less'
+              : term || filter || selectedEpisode
+                ? zh
+                  ? '已筛选'
+                  : 'Filtered'
+                : zh
+                  ? '展开筛选'
+                  : 'Browse'}
+            <Icon name="next" size={13} />
+          </button>
+        </div>
+        <div className="jx-shot-search">
+          <Icon name="search" />
+          <input
+            type="search"
+            ref={search}
+            value={query}
+            aria-label={searchLabel}
+            placeholder={searchLabel}
+            autoComplete="off"
+            onChange={(e) => {
+              setPage(0);
+              setQuery(e.currentTarget.value);
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === 'Escape' && query) {
+                e.preventDefault();
+                e.stopPropagation();
+                setQuery('');
+                setPage(0);
+              }
+              if (e.key === 'Enter' && term && subset[0] && !disabled) {
+                e.preventDefault();
+                pick(subset[0].index);
+              }
+            }}
+          />
+          {query && (
+            <button
+              type="button"
+              aria-label={zh ? '清除搜索' : 'Clear search'}
+              onClick={() => {
+                setPage(0);
+                setQuery('');
+                search.current?.focus({ preventScroll: true });
+              }}
+            >
+              <Icon name="clear" />
+            </button>
+          )}
+        </div>
+        <div className="jx-shot-filters">
+          <select
+            className="jx-select"
+            aria-label={zh ? '筛选集数' : 'Filter by episode'}
+            value={selectedEpisode}
+            onChange={(e) => {
+              setPage(0);
+              setEpisode(e.currentTarget.value);
+            }}
+          >
+            <option value="">{zh ? '全部集数' : 'All episodes'}</option>
+            {[...episodes].map(([ep, n]) => (
+              <option key={ep} value={ep}>
+                {zh ? `第 ${ep} 集 · ${n} 段` : `Ep. ${ep} · ${n}`}
+              </option>
+            ))}
+          </select>
+          <select
+            className="jx-select"
+            aria-label={zh ? '筛选状态' : 'Filter by status'}
+            value={filter}
+            onChange={(e) => {
+              setPage(0);
+              setFilter(e.currentTarget.value);
+            }}
+          >
+            {filters.map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+        {pages > 1 && (
+          <nav className="jx-shot-pages" aria-label={zh ? '镜头分页' : 'Shot pages'}>
+            <button type="button" disabled={!at} onClick={() => setPage(at - 1)}>
+              <Icon name="prev" size={13} />
+              {zh ? '上页' : 'Prev'}
+            </button>
+            <select
+              className="jx-select"
+              aria-label={zh ? '跳转页码' : 'Go to page'}
+              value={at}
+              onChange={(e) => setPage(Number(e.currentTarget.value))}
+            >
+              {Array.from({ length: pages }, (_, i) => (
+                <option key={i} value={i}>
+                  {i + 1}/{pages} · {i * PAGE_SIZE + 1}–{Math.min(visible.length, (i + 1) * PAGE_SIZE)}
+                </option>
+              ))}
+            </select>
+            <button type="button" disabled={at + 1 === pages} onClick={() => setPage(at + 1)}>
+              {zh ? '下页' : 'Next'}
+              <Icon name="next" size={13} />
+            </button>
+          </nav>
+        )}
+      </div>
+      {!visible.length && (
+        <div className="jx-shot-empty">
+          {rows.length ? (zh ? '没有符合筛选条件的镜头' : 'No matching shots') : zh ? '尚无镜头' : 'No shots yet'}
+          {!!rows.length && (
+            <button type="button" className="jx-btn" onClick={reset}>
+              {zh ? '清除筛选' : 'Clear filters'}
+            </button>
+          )}
+        </div>
+      )}
+      <ol className="jx-shot-track" id={indexId} ref={track} aria-label={title} start={at * PAGE_SIZE + 1}>
+        {subset.map(({ shot, index, status }, i) => {
+          const isCurrent = index === activeIdx;
+          const plot =
+            shot.source
+              .replace(/^[\s△▲]+/gm, '')
+              .replace(/\s+/g, ' ')
+              .trim() ||
+            shot.beats[0]?.text ||
+            shot.heading;
+          const place = [shot.place, shot.timeOfDay].filter(Boolean).join(' · ') || shot.heading;
+          const segmentLabel = zh ? `第${shot.segmentNo}段` : `Segment ${shot.segmentNo}`;
+          const group = groups.get(shot.episode)!;
+          return (
+            <li key={shot.id} ref={isCurrent ? current : undefined}>
+              {groups.size > 1 && shot.episode !== subset[i - 1]?.shot.episode && (
+                <div className="jx-shot-group">
+                  <strong>{zh ? `第 ${shot.episode} 集` : `Episode ${shot.episode}`}</strong>
+                  <span>
+                    {group.count} {zh ? '段' : 'shots'} · {clock(group.seconds)}
+                  </span>
+                </div>
+              )}
+              <div className="jx-shot-row" data-current={isCurrent}>
+                <ShotImages shot={shot} catalog={catalog} onOpen={onOpen} lang={lang} disabled={disabled} />
+                <button
+                  type="button"
+                  className="jx-shot-pick"
+                  disabled={disabled}
+                  aria-current={isCurrent || undefined}
+                  onClick={() => pick(index)}
+                  title={`${shot.id} · ${segmentLabel} · ${shot.heading}\n${plot}`}
+                >
+                  <span className="jx-shot-meta">
+                    <strong>{shot.id}</strong>
+                    <span aria-label={segmentLabel}>#{String(shot.segmentNo).padStart(2, '0')}</span>
+                    <b>
+                      <Icon name="clock" size={12} />
+                      {shot.duration}s
+                    </b>
+                  </span>
+                  <span className="jx-shot-place">{place}</span>
+                  <span className="jx-shot-plot">{excerpt(plot, term)}</span>
+                  <span className="jx-shot-flags">
+                    <span data-status={status}>
+                      {status === 'done' && <Icon name="check" size={13} />}
+                      {statuses[status][zh ? 0 : 1]}
+                    </span>
+                    {checked.has(shot.id) && (
+                      <span className="jx-shot-checked">
+                        <Icon name="check" size={13} />
+                        {zh ? '已选' : 'Selected'}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
 }
 
-export const BOARD_CSS = STAGE_CSS + `
+export const BOARD_CSS =
+  STAGE_CSS +
+  `
 .jx-root .jx-browser { display:flex; flex-direction:column; align-self:stretch; width:100%; min-width:0; min-height:0; padding:0; overflow:clip; border:1px solid var(--jx-rule); border-radius:var(--jx-corner); background:var(--jx-surface); color:var(--jx-ink); font-variant-numeric:tabular-nums; }
 .jx-browser svg { flex:none; }
 .jx-shot-tools { flex:none; display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding:0 12px 8px; border-bottom:1px solid var(--jx-rule); }

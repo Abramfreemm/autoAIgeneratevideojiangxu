@@ -3,11 +3,7 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  normalizeCloudAsset,
-  parseAssetLabel,
-  matchAssetSlot
-} from '../../src/core/asset-matcher.ts';
+import { normalizeCloudAsset, parseAssetLabel, matchAssetSlot } from '../../src/core/asset-matcher.ts';
 import {
   buildValidatedModelParams,
   normalizeVideoModelsCatalog,
@@ -17,8 +13,7 @@ import {
 import { compileShotPrompt } from '../../src/core/prompt-compiler.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const fixture = async (name: string) =>
-  JSON.parse(await readFile(resolve(here, '../fixtures', name), 'utf8'));
+const fixture = async (name: string) => JSON.parse(await readFile(resolve(here, '../fixtures', name), 'utf8'));
 
 test('parseAssetLabel strips episode/scene suffixes from real Lingju online asset names', () => {
   const cecilia = parseAssetLabel('塞西莉亚 16-2、17-1、18-1、19-1、20-1');
@@ -101,8 +96,29 @@ test('model resolver handles live snapshot Happy Wan & Lingmeng parameters and b
 
 test('prompt compiler emits Lingmeng @图片N syntax and Happy Wan 图一 syntax', () => {
   const refs: any[] = [
-    { slotKey: '人物·林岚', kind: 'character', name: '林岚', label: '林岚', source: 'cloud', refKey: 'a', confidence: 'exact', choices: [], locked: false, state: '黑衣' },
-    { slotKey: '场景·车站', kind: 'scene', name: '车站', label: '车站', source: 'cloud', refKey: 'b', confidence: 'exact', choices: [], locked: false }
+    {
+      slotKey: '人物·林岚',
+      kind: 'character',
+      name: '林岚',
+      label: '林岚',
+      source: 'cloud',
+      refKey: 'a',
+      confidence: 'exact',
+      choices: [],
+      locked: false,
+      state: '黑衣'
+    },
+    {
+      slotKey: '场景·车站',
+      kind: 'scene',
+      name: '车站',
+      label: '车站',
+      source: 'cloud',
+      refKey: 'b',
+      confidence: 'exact',
+      choices: [],
+      locked: false
+    }
   ];
 
   const happyOut = compileShotPrompt({
