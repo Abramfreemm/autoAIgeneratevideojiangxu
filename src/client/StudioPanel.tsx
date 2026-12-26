@@ -14,12 +14,14 @@ import { usePlanEditing } from './usePlanEditing.ts';
 import { useWorkspaceSession } from './useWorkspaceSession.ts';
 import { usePanelState } from './usePanelState.ts';
 import { usePanelNavigation } from './usePanelNavigation.ts';
+import { PanelLoading } from './PanelLoading.tsx';
+import { PanelNotices } from './PanelNotices.tsx';
 import { useAssetUploads } from './useAssetUploads.ts';
 import { BoardSection } from './BoardSection.tsx';
 import { DeliverySection } from './DeliverySection.tsx';
 import { ARCHIVE_CSS } from './archive-styles.ts';
 import { formatEpisodeSelection } from '../shared/episodes.ts';
-import { Header, Mark, type Page } from './Director.tsx';
+import { Header, type Page } from './Director.tsx';
 import { BOARD_CSS } from './ShotBrowser.tsx';
 import { ThumbnailProvider, THUMB_CSS } from './Thumbnails.tsx';
 import { LIBRARY_CSS } from './library-styles.ts';
@@ -443,31 +445,14 @@ export function StudioPanel({
   });
 
   if (!view) {
-    return h(
-      'div',
-      { className: 'jx-root jx-first' },
-      h('style', null, STUDIO_CSS + DIRECTOR_CSS),
-      h(
-        'div',
-        { className: 'jx-loading-art' },
-        h(Mark),
-        h('strong', null, 'JIANGXU'),
-        h('p', { role: 'status' }, error || t('loadingStudio')),
-        error &&
-          h(
-            'button',
-            { type: 'button', className: 'jx-btn', disabled: busy, onClick: () => void refresh() },
-            t('retryLoad')
-          ),
-        error &&
-          h(
-            'button',
-            { type: 'button', className: 'jx-btn', disabled: busy, onClick: () => void handlePickFolder() },
-            t('pickFolder')
-          ),
-        returnChat && h('button', { className: 'jx-btn', type: 'button', onClick: returnChat }, t('returnChat'))
-      )
-    );
+    return h(PanelLoading, {
+      t,
+      error,
+      busy,
+      refresh: () => void refresh(),
+      handlePickFolder: () => void handlePickFolder(),
+      returnChat
+    });
   }
 
   const connected = view.connection.status === 'connected';
@@ -509,38 +494,19 @@ export function StudioPanel({
         refresh: () => void refresh(),
         setReview: toggleReview
       }),
-      imagePending && h('div', { role: 'status', className: 'jx-loading' }, h('span', null, t('imageLoading'))),
-      !review && message && h('div', { role: 'status', className: 'jx-note' }, message),
-      error && h('div', { role: 'alert', className: 'jx-note jx-warn' }, error),
-      !review &&
-        historical &&
-        page !== 'setup' &&
-        page !== 'archive' &&
-        h(
-          'div',
-          { className: 'jx-row jx-note' },
-          t('oldCatalog'),
-          action(t('setup'), () => go('setup'))
-        ),
-      !review &&
-        configChanged &&
-        page !== 'setup' &&
-        page !== 'archive' &&
-        h(
-          'div',
-          { className: 'jx-row jx-note' },
-          t('configDirty'),
-          action(t('setup'), () => go('setup'))
-        ),
-      !plan &&
-        (page === 'board' || page === 'production') &&
-        h(
-          'div',
-          { className: 'jx-card jx-empty' },
-          h('strong', null, t('noPlan')),
-          t('setupFirst'),
-          action(t('setup'), () => go('setup'))
-        ),
+      h(PanelNotices, {
+        t,
+        review,
+        page,
+        message,
+        error,
+        imagePending,
+        historical,
+        configChanged,
+        hasPlan: Boolean(plan),
+        go,
+        action
+      }),
       page === 'archive' &&
         visible &&
         h(
