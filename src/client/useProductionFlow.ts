@@ -5,6 +5,7 @@ import type { Page } from './Director.tsx';
 import { pendingJob, POLL_INTERVAL_MS, productionState, selectionFor } from './production.ts';
 import type { Translate } from './translations.ts';
 import type { JobReport } from './VideoJobs.tsx';
+import { pageAfterQuote, pageAfterSubmit } from './studio-machine.ts';
 
 type Invoke = (action: string, args?: Record<string, unknown>) => Promise<unknown>;
 type PollResult = { jobs: VideoJobRecord[]; errors: string[] };
@@ -233,7 +234,7 @@ export function useProductionFlow({
     })) as BatchQuote;
     setJobReport(null);
     setQuote(q);
-    setPage('production');
+    setPage(pageAfterQuote());
     setMessage(`已获取报价：共 ${q.items.length} 段，合计 ${q.totalPoints} 积分（尚未提交）`);
   };
 
@@ -263,7 +264,7 @@ export function useProductionFlow({
       const summary = `已受理 ${res.submitted.length} 段，失败/待核/跳过 ${res.failed.length} 段，未提交 ${remaining} 段`;
       setJobReport({ summary, errors: res.failed.map((i) => `${i.shotId}：${i.error}`) });
       setMessage(summary);
-      if (res.submitted.length) setPage('delivery');
+      setPage(pageAfterSubmit(page, res.submitted.length));
       panelRef.current?.scrollTo(0, 0);
       await refresh();
     } catch (err) {

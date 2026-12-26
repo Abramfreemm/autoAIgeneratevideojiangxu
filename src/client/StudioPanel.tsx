@@ -14,11 +14,12 @@ import { ProductionSection } from './ProductionSection.tsx';
 import { LibrarySection } from './LibrarySection.tsx';
 import { useProductionFlow } from './useProductionFlow.ts';
 import { usePlanForm } from './usePlanForm.ts';
+import { useArchiveBrowser } from './useArchiveBrowser.ts';
+import { navigatePanel, pageAfterArchiveOpen, pageAfterPlanAdopted, pageAfterSnapshot } from './studio-machine.ts';
 import { useAssetUploads } from './useAssetUploads.ts';
 import { BoardSection } from './BoardSection.tsx';
 import { DeliverySection } from './DeliverySection.tsx';
 import { ARCHIVE_CSS } from './archive-styles.ts';
-import type { ShelfEntry, ShelfPage, ShelfQuery } from '../shared/archive.ts';
 import { formatEpisodeSelection } from '../shared/episodes.ts';
 import { Header, Mark, type Page } from './Director.tsx';
 import { BOARD_CSS } from './ShotBrowser.tsx';
@@ -66,12 +67,6 @@ export function StudioPanel({
     operation: 'build_plan' | 'refresh_assets';
     request: string;
   }>();
-  const shelfRequest = React.useCallback(
-    async (args: ShelfQuery, signal?: AbortSignal): Promise<ShelfPage> =>
-      call({ action: 'archive', args: { ...args } }, signal),
-    [call]
-  );
-  const [openingEntry, setOpeningEntry] = React.useState(false);
   const [imagePending, setImagePending] = React.useState(false);
   const imageRequest = React.useRef<AbortController | null>(null);
   const [scope, setScope] = React.useState<'shot' | 'scene' | 'episode' | 'all'>('shot');
@@ -187,7 +182,6 @@ export function StudioPanel({
           setEditOpen(false);
           setIssuesOpen(false);
           setReview(false);
-          setPage(snapshot.plan?.shots.length ? 'board' : 'setup');
           setActiveIdx(0);
           setProjects([]);
           setIssueReport(null);
@@ -197,10 +191,8 @@ export function StudioPanel({
           setAudit('');
           setScope('shot');
         }
-        if (!snapshot.plan?.shots.length) {
-          setReview(false);
-          setPage((p) => (p === 'archive' && !changed ? p : 'setup'));
-        }
+        if (!snapshot.plan?.shots.length) setReview(false);
+        setPage((current) => pageAfterSnapshot(current, snapshot.plan?.shots.length ?? 0, changed));
         setView(snapshot);
         workspaceRef.current = snapshot.workspaceRoot;
         setFolderInput(snapshot.workspaceRoot);
@@ -465,7 +457,7 @@ export function StudioPanel({
       `编排完成：共 ${p.shots.length} 段${p.episodeSelection?.length ? `（第 ${formatEpisodeSelection(p.episodeSelection)} 集）` : '（全部集数）'}`
     );
     if (await refresh()) {
-      setPage('board');
+      setPage(pageAfterPlanAdopted());
       panelRef.current?.scrollTo(0, 0);
     }
   };
@@ -708,6 +700,41 @@ export function StudioPanel({
     await refresh();
   };
 
+  const go = (target: Page) => {
+    const nav = navigatePanel({ page, dirty, hasQuote: Boolean(quote), hasProposal: Boolean(proposal) }, target);
+    if (nav.notice === 'dirty') setError(t('dirty'));
+    for (const effect of nav.effects) {
+      if (effect === 'open-edit') setEditOpen(true);
+      else if (effect === 'clear-preview') {
+        imageRequest.current?.abort();
+        setPreview(null);
+        setImagePending(false);
+      } else if (effect === 'clear-quote') {
+        setError(t('quoteStale'));
+        production.clearQuote();
+      } else if (effect === 'clear-proposal') setProposal(undefined);
+      else if (effect === 'scroll-top') panelRef.current?.scrollTo(0, 0);
+    }
+    if (nav.page !== page) setPage(nav.page);
+  };
+  const archiveBrowser = useArchiveBrowser({
+    call,
+    invoke,
+    view,
+    lang,
+    t,
+    busy,
+    dirty,
+    configChanged,
+    refresh,
+    setScript,
+    go,
+    runAction,
+    setPage,
+    setMessage,
+    panelRef
+  });
+
   if (!view) {
     return h(
       'div',
@@ -737,25 +764,6 @@ export function StudioPanel({
   }
 
   const connected = view.connection.status === 'connected';
-  const go = (target: Page) => {
-    if (dirty && target !== 'board') {
-      setEditOpen(true);
-      setError(t('dirty'));
-      return;
-    }
-    if (page !== target) {
-      imageRequest.current?.abort();
-      setPreview(null);
-      setImagePending(false);
-    }
-    if (quote && target !== page) {
-      setError(t('quoteStale'));
-      production.clearQuote();
-    }
-    if (target !== 'setup') setProposal(undefined);
-    setPage(target);
-    panelRef.current?.scrollTo(0, 0);
-  };
   const locked = busy || historical || dirty || configChanged || Boolean(quote);
   const section = (target: Page) => ({
     className: 'jx-section jx-' + target,
@@ -793,7 +801,7 @@ export function StudioPanel({
         page,
         go,
         review,
-        busy: busy || openingEntry,
+        busy: busy || archiveBrowser.openingEntry,
         dirty,
         returnChat,
         success: state.succeeded.size,
@@ -845,75 +853,14 @@ export function StudioPanel({
           'section',
           section('archive'),
           h(ArchivePage, {
-            key: JSON.stringify([
-              view.workspaceRoot,
-              view.plan?.revision,
-              view.connection.accountKey,
-              view.connection.server,
-              view.connection.status,
-              view.scripts
-            ]),
+            key: archiveBrowser.archiveKey,
             view,
             lang,
-            busy: busy || dirty || openingEntry,
-            request: shelfRequest,
-            setup: (file: string) => {
-              if (view.scripts.includes(file)) setScript(file);
-              go('setup');
-            },
-            pick: () =>
-              runAction(
-                (async () => {
-                  if (
-                    configChanged &&
-                    !window.confirm(
-                      lang === 'zh'
-                        ? '更换目录会放弃尚未应用的编排设置，继续吗？'
-                        : 'Discard unapplied settings and open a folder?'
-                    )
-                  )
-                    return;
-                  const picked = (await invoke('pick_folder')) as { path: string | null };
-                  if (!picked?.path) {
-                    setMessage('未选择目录。也可从「工程与编排」手动输入路径。');
-                    return;
-                  }
-                  const loaded = await refresh(picked.path);
-                  if (loaded) {
-                    setPage('archive');
-                    setMessage(`已载入目录 · ${loaded.scripts.length} 个可存入的剧本`);
-                    panelRef.current?.scrollTo(0, 0);
-                  }
-                })()
-              ),
-            open: (entry: ShelfEntry) =>
-              runAction(
-                (async () => {
-                  if (dirty || busy || entry.kind !== 'current') return;
-                  if (
-                    configChanged &&
-                    !window.confirm(
-                      lang === 'zh'
-                        ? '打开已保存的工程会放弃尚未应用的编排设置，继续吗？'
-                        : 'Discard unapplied settings and open this saved project?'
-                    )
-                  )
-                    return;
-                  setOpeningEntry(true);
-                  try {
-                    const latest = await shelfRequest({ action: 'read', kind: 'current', id: entry.id });
-                    if (latest.entries[0]?.root !== entry.root) throw Error(t('mismatch'));
-                    const snapshot = await refresh(entry.root);
-                    if (snapshot) {
-                      setPage(snapshot.plan ? 'board' : 'setup');
-                      panelRef.current?.scrollTo(0, 0);
-                      setMessage(snapshot.plan?.revision === entry.revision ? '' : t('mismatch'));
-                    }
-                  } finally {
-                    setOpeningEntry(false);
-                  }
-                })()
-              )
+            busy: busy || dirty || archiveBrowser.openingEntry,
+            request: archiveBrowser.shelfRequest,
+            setup: archiveBrowser.setup,
+            pick: archiveBrowser.pick,
+            open: archiveBrowser.open
           })
         ),
       h(SetupSection, {
