@@ -13,6 +13,7 @@ import { SetupSection } from './SetupSection.tsx';
 import { ProductionSection } from './ProductionSection.tsx';
 import { LibrarySection } from './LibrarySection.tsx';
 import { useProductionFlow } from './useProductionFlow.ts';
+import { usePlanForm } from './usePlanForm.ts';
 import { useAssetUploads } from './useAssetUploads.ts';
 import { BoardSection } from './BoardSection.tsx';
 import { DeliverySection } from './DeliverySection.tsx';
@@ -92,18 +93,7 @@ export function StudioPanel({
   const [activeIdx, setActiveIdx] = React.useState(0);
   const [projects, setProjects] = React.useState<LingjuProjectSummary[]>([]);
   const [projectQuery, setProjectQuery] = React.useState('');
-  const [script, setScript] = React.useState('');
-  const [mode, setMode] = React.useState<'workbench' | 'flexible'>('workbench');
-  const [templateId, setTemplateId] = React.useState('');
-  const [modelCode, setModelCode] = React.useState('');
-  const [aspectRatio, setAspectRatio] = React.useState('9:16');
-  const [resolution, setResolution] = React.useState('480p');
-  const [maxSeconds, setMaxSeconds] = React.useState(45);
   const [folderInput, setFolderInput] = React.useState('');
-  const [episodeInput, setEpisodeInput] = React.useState('');
-  const [outputDirInput, setOutputDirInput] = React.useState('匠序/成片与尾帧');
-  const [snippetStrategy, setSnippetStrategy] = React.useState<'episode' | 'dedicated'>('episode');
-  const [allowMissing, setAllowMissing] = React.useState(false);
   const [issueReport, setIssueReport] = React.useState<IssueReportExport | null>(null);
   const workspaceRef = React.useRef<string>('');
   const viewSequence = React.useRef(0);
@@ -116,6 +106,35 @@ export function StudioPanel({
     syncView(shots: ShotPlan[], jobs: VideoJobRecord[], changed: boolean): void;
     resetAll(): void;
   } | null>(null);
+
+  const formRef = React.useRef<ReturnType<typeof usePlanForm> | null>(null);
+
+  const planForm = usePlanForm();
+  formRef.current = planForm;
+  const {
+    script,
+    setScript,
+    mode,
+    setMode,
+    templateId,
+    setTemplateId,
+    modelCode,
+    setModelCode,
+    aspectRatio,
+    setAspectRatio,
+    resolution,
+    setResolution,
+    maxSeconds,
+    setMaxSeconds,
+    episodeInput,
+    setEpisodeInput,
+    outputDirInput,
+    setOutputDirInput,
+    snippetStrategy,
+    setSnippetStrategy,
+    allowMissing,
+    setAllowMissing
+  } = planForm;
 
   const invoke = React.useCallback(
     async (action: string, args: Record<string, unknown> = {}) => {
@@ -177,13 +196,6 @@ export function StudioPanel({
           setPreview(null);
           setAudit('');
           setScope('shot');
-          setScript(snapshot.scripts[0] ?? '');
-          setTemplateId(snapshot.templates[0]?.id ?? '');
-          setMode('workbench');
-          setAspectRatio('9:16');
-          setMaxSeconds(45);
-          setResolution('480p');
-          setModelCode('');
         }
         if (!snapshot.plan?.shots.length) {
           setReview(false);
@@ -194,37 +206,14 @@ export function StudioPanel({
         setFolderInput(snapshot.workspaceRoot);
         setActiveIdx((i) => Math.min(i, Math.max(0, (snapshot.plan?.shots.length ?? 1) - 1)));
         setDraftText('');
-        if (snapshot.scripts.length > 0) {
-          if (!script || !snapshot.scripts.includes(script)) {
-            setScript(snapshot.scripts[0]!);
-          }
-        } else {
-          setScript('');
-        }
-        if (snapshot.templates.length > 0 && !templateId) {
-          setTemplateId(snapshot.templates[0]!.id);
-        }
-        if (snapshot.options) {
-          const o = snapshot.options;
-          if (o.mode) setMode(o.mode);
-          if (o.templateId) setTemplateId(o.templateId);
-          setModelCode(o.modelCode ?? '');
-          if (o.aspectRatio) setAspectRatio(o.aspectRatio);
-          if (o.resolution) setResolution(o.resolution);
-          if (o.maxSeconds) setMaxSeconds(o.maxSeconds);
-          if (o.script && snapshot.scripts.includes(o.script)) setScript(o.script);
-          setEpisodeInput(formatEpisodeSelection(o.episodeSelection));
-          setOutputDirInput(o.outputDir || '匠序/成片与尾帧');
-          setSnippetStrategy(o.snippetStrategy === 'dedicated' ? 'dedicated' : 'episode');
-          setAllowMissing(Boolean(o.allowMissingAssets));
-        }
+        formRef.current?.applySnapshot(snapshot, changed);
         prodRef.current?.syncView(snapshot.plan?.shots ?? [], snapshot.jobs, changed);
         return snapshot;
       } catch {
         return undefined; // invoke reports the specific failure
       }
     },
-    [invoke, script, templateId, visible, sessionId]
+    [invoke, visible, sessionId]
   );
 
   const loadWorkspaceFolder = React.useCallback(
