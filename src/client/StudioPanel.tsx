@@ -1,11 +1,10 @@
 import * as React from 'react';
 import type {
-  AssetKind,
-  BatchQuote,
   LingjuProjectSummary,
   ProjectPlan,
   ShotPlan,
   StudioViewSnapshot,
+  VideoJobRecord,
   IssueReportExport
 } from '../shared/types.ts';
 import { STUDIO_CSS } from './styles.ts';
@@ -13,6 +12,7 @@ import { ArchivePage } from './ArchivePage.tsx';
 import { SetupSection } from './SetupSection.tsx';
 import { ProductionSection } from './ProductionSection.tsx';
 import { LibrarySection } from './LibrarySection.tsx';
+import { useProductionFlow } from './useProductionFlow.ts';
 import { useAssetUploads } from './useAssetUploads.ts';
 import { BoardSection } from './BoardSection.tsx';
 import { DeliverySection } from './DeliverySection.tsx';
@@ -25,15 +25,7 @@ import { ThumbnailProvider, THUMB_CSS } from './Thumbnails.tsx';
 import { readImageSource } from './thumb-cache.ts';
 import { LIBRARY_CSS } from './library-styles.ts';
 import { DIRECTOR_CSS } from './director-styles.ts';
-import {
-  directionDraft,
-  editedDirection,
-  pendingJob,
-  POLL_INTERVAL_MS,
-  productionState,
-  selectionFor
-} from './production.ts';
-import type { JobReport } from './VideoJobs.tsx';
+import { directionDraft, editedDirection, productionState } from './production.ts';
 import { PreviewImage } from './PreviewImage.tsx';
 import type { Translate } from './translations.ts';
 
@@ -87,28 +79,19 @@ export function StudioPanel({
   const [shotNavigation, revealShot] = React.useReducer((n: number) => n + 1, 0);
   const [preview, setPreview] = React.useState<{ src: string; label: string } | null>(null);
   const [draftText, setDraftText] = React.useState('');
-  const [autoCheck, setAutoCheck] = React.useState(true);
-  const [pollError, setPollError] = React.useState('');
-  const [lastCheck, setLastCheck] = React.useState('');
-  const [jobReport, setJobReport] = React.useState<JobReport | null>(null);
   const [dirty, setDirty] = React.useState(false);
   const [resetEdit, setResetEdit] = React.useState(0);
   const directionEl = React.useRef<HTMLTextAreaElement>(null);
   const prefixEl = React.useRef<HTMLTextAreaElement>(null);
   const sourceEl = React.useRef<HTMLTextAreaElement>(null);
-  const budgetEl = React.useRef<HTMLInputElement>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
-  const pollInFlight = React.useRef(false);
-  const quoteRef = React.useRef<HTMLDivElement>(null);
   const [view, setView] = React.useState<StudioViewSnapshot | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [message, setMessage] = React.useState('');
   const [error, setError] = React.useState('');
   const [activeIdx, setActiveIdx] = React.useState(0);
-  const [checked, setChecked] = React.useState<Set<string>>(new Set());
   const [projects, setProjects] = React.useState<LingjuProjectSummary[]>([]);
   const [projectQuery, setProjectQuery] = React.useState('');
-  const [quote, setQuote] = React.useState<BatchQuote | null>(null);
   const [script, setScript] = React.useState('');
   const [mode, setMode] = React.useState<'workbench' | 'flexible'>('workbench');
   const [templateId, setTemplateId] = React.useState('');
@@ -128,6 +111,12 @@ export function StudioPanel({
 
   const assetResetRef = React.useRef<(folder: string) => void>(() => {});
 
+  const prodRef = React.useRef<{
+    clearQuote(): void;
+    syncView(shots: ShotPlan[], jobs: VideoJobRecord[], changed: boolean): void;
+    resetAll(): void;
+  } | null>(null);
+
   const invoke = React.useCallback(
     async (action: string, args: Record<string, unknown> = {}) => {
       if (requestInFlight.current) throw new Error('操作进行中，请稍候');
@@ -136,7 +125,7 @@ export function StudioPanel({
         setError(t('dirty'));
         throw new Error(t('dirty'));
       }
-      if (!['preview_local_image', 'download_videos'].includes(action)) setQuote(null);
+      if (!['preview_local_image', 'download_videos'].includes(action)) prodRef.current?.clearQuote();
       if (!['preview_local_image', 'view'].includes(action)) setMessage('');
       requestInFlight.current = true;
       setBusy(true);
@@ -182,15 +171,12 @@ export function StudioPanel({
           setPage(snapshot.plan?.shots.length ? 'board' : 'setup');
           setActiveIdx(0);
           setProjects([]);
-          setJobReport(null);
           setIssueReport(null);
           setDraftText('');
           assetResetRef.current(snapshot.plan ? snapshot.workspaceRoot : '资产');
           setPreview(null);
           setAudit('');
           setScope('shot');
-          setPollError('');
-          setLastCheck('');
           setScript(snapshot.scripts[0] ?? '');
           setTemplateId(snapshot.templates[0]?.id ?? '');
           setMode('workbench');
@@ -232,8 +218,7 @@ export function StudioPanel({
           setSnippetStrategy(o.snippetStrategy === 'dedicated' ? 'dedicated' : 'episode');
           setAllowMissing(Boolean(o.allowMissingAssets));
         }
-        const eligible = productionState(snapshot.plan?.shots ?? [], snapshot.jobs).eligible;
-        setChecked((prev) => (changed ? new Set() : new Set([...prev].filter((id) => eligible.has(id)))));
+        prodRef.current?.syncView(snapshot.plan?.shots ?? [], snapshot.jobs, changed);
         return snapshot;
       } catch {
         return undefined; // invoke reports the specific failure
@@ -278,7 +263,7 @@ export function StudioPanel({
 
   React.useEffect(() => {
     if (!visible) {
-      setQuote(null);
+      prodRef.current?.clearQuote();
       return;
     }
     if (dirty) {
@@ -344,11 +329,6 @@ export function StudioPanel({
   const currentTemplate = view?.templates.find((t) => t.id === templateId);
 
   const state = React.useMemo(() => productionState(rows, view?.jobs ?? []), [rows, view?.jobs]);
-  React.useEffect(() => {
-    setChecked((prev) =>
-      [...prev].every((id) => state.eligible.has(id)) ? prev : new Set([...prev].filter((id) => state.eligible.has(id)))
-    );
-  }, [state]);
   const configChanged = Boolean(
     plan &&
     view &&
@@ -363,13 +343,57 @@ export function StudioPanel({
       snippetStrategy !== (view.options.snippetStrategy ?? 'episode') ||
       episodeInput.trim() !== formatEpisodeSelection(view.options.episodeSelection))
   );
-  const pending = view?.jobs.some(pendingJob);
+  const production = useProductionFlow({
+    invoke,
+    call,
+    t,
+    view,
+    plan,
+    rows,
+    page,
+    review,
+    visible,
+    busy,
+    dirty,
+    historical,
+    configChanged,
+    state,
+    outputDirInput,
+    workspaceRef,
+    panelRef,
+    setView,
+    setError,
+    setMessage,
+    setPage,
+    refresh,
+    setActiveIdx,
+    setEditOpen,
+    setDraftText,
+    setScope
+  });
+  prodRef.current = production;
+  const {
+    autoCheck,
+    setAutoCheck,
+    pollError,
+    lastCheck,
+    jobReport,
+    checked,
+    setChecked,
+    quote,
+    setQuote,
+    budgetEl,
+    quoteRef,
+    pending,
+    changeSelection,
+    select,
+    handleQuote,
+    handleSubmit,
+    handleSelectUnlockedNextShots,
+    handleSync,
+    download
+  } = production;
   const hasPlate = activeShot?.references.some((r) => r.kind === 'blocking_plate');
-  const changeSelection = (next: Set<string>) => {
-    setMessage('');
-    setQuote(null);
-    setChecked(next);
-  };
   const chooseShot = (idx: number) => {
     if (dirty) {
       setEditOpen(true);
@@ -397,91 +421,6 @@ export function StudioPanel({
     // Keep the shot heading at rest on adjacent cuts. Only bring it back when it left the panel.
     if (label.top < box.top || label.bottom > box.bottom) viewport.scrollTop += label.top - box.top - 12;
   }, [shotNavigation, visible, page]);
-  const select = (mode: 'trial' | 'all' | 'none') => {
-    const next = selectionFor(state.available, mode);
-    changeSelection(next);
-    if (mode === 'trial' && state.available[0]) {
-      setActiveIdx(rows.indexOf(state.available[0]));
-      setEditOpen(false);
-      setDraftText('');
-      setScope('shot');
-    }
-    setError('');
-    if (mode !== 'none' && !next.size) setError(t('noMatch'));
-  };
-  React.useEffect(() => {
-    if (quote && (configChanged || dirty || quote.planRevision !== plan?.revision)) setQuote(null);
-  }, [quote, dirty, configChanged, plan?.revision]);
-  React.useEffect(() => {
-    if (quote) quoteRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [quote]);
-  React.useEffect(() => {
-    if (
-      page === 'archive' ||
-      review ||
-      !autoCheck ||
-      !visible ||
-      !pending ||
-      busy ||
-      dirty ||
-      quote ||
-      !plan ||
-      !view?.selectedProject ||
-      view.connection.status !== 'connected'
-    )
-      return;
-    const root = view.workspaceRoot;
-    const projectId = view.selectedProject.id;
-    const controller = new AbortController();
-    const poll = async () => {
-      if (
-        pollInFlight.current ||
-        document.hidden ||
-        !panelRef.current?.getClientRects().length ||
-        controller.signal.aborted
-      )
-        return;
-      pollInFlight.current = true;
-      try {
-        const result = await call(
-          { action: 'sync_report', args: { workspaceDir: root, projectId, pollOnly: true } },
-          controller.signal
-        );
-        if (controller.signal.aborted || workspaceRef.current !== root) return;
-        // Never reload the plan or reset form fields/selection during a background check.
-        setView((old) =>
-          old?.workspaceRoot === root && old.selectedProject?.id === projectId ? { ...old, jobs: result.jobs } : old
-        );
-        setPollError(result.errors.join('；'));
-        setLastCheck(new Date().toLocaleTimeString());
-      } catch (err) {
-        if (!controller.signal.aborted) setPollError(err instanceof Error ? err.message : String(err));
-      } finally {
-        pollInFlight.current = false;
-      }
-    };
-    const timer = window.setInterval(() => void poll(), POLL_INTERVAL_MS);
-    return () => {
-      window.clearInterval(timer);
-      controller.abort();
-    };
-  }, [
-    sessionId,
-    page,
-    review,
-    autoCheck,
-    visible,
-    pending,
-    busy,
-    dirty,
-    quote,
-    plan,
-    view?.workspaceRoot,
-    view?.selectedProject?.id,
-    view?.connection.status,
-    call
-  ]);
-
   const runAction = (task: Promise<unknown>) => {
     void task.catch((err) => setError(err instanceof Error ? err.message : String(err)));
   };
@@ -530,11 +469,9 @@ export function StudioPanel({
       return;
     }
     setProposal(undefined);
-    setQuote(null);
-    setChecked(new Set());
+    production.resetAll();
     setActiveIdx(0);
     setDraftText('');
-    setJobReport(null);
     setMessage(
       `编排完成：共 ${p.shots.length} 段${p.episodeSelection?.length ? `（第 ${formatEpisodeSelection(p.episodeSelection)} 集）` : '（全部集数）'}`
     );
@@ -559,15 +496,12 @@ export function StudioPanel({
       )
     )
       return;
-    setQuote(null);
+    production.clearQuote();
     await invoke('select_project', { projectId: p.id, ...(replacing ? { replaceRevision: plan.revision } : {}) });
     setAudit('');
     setScope('shot');
     setProjects([]);
-    setJobReport(null);
-    setPollError('');
-    setLastCheck('');
-    setChecked(new Set());
+    production.resetAll();
     setAssetReport(null);
     setDraftText('');
     setMessage(`已绑定项目 #${p.id} ${p.name}`);
@@ -649,74 +583,6 @@ export function StudioPanel({
     setMessage('已保存提示词修改（原文 / 前缀 / 正文）');
   };
 
-  const handleQuote = async () => {
-    if (!plan || !view?.selectedProject || busy) return;
-    const ids = [...checked].filter((id) => state.eligible.has(id));
-    if (dirty || historical || configChanged || ids.length !== checked.size) {
-      setError(t('quoteStale'));
-      return;
-    }
-    if (ids.length === 0) {
-      setError('请先勾选至少一个可用镜头段');
-      return;
-    }
-    const oldVersions = ids.filter((id) => view.jobs.some((j) => j.shotId === id && j.status === 'succeeded'));
-    if (
-      oldVersions.length &&
-      !window.confirm(
-        `有 ${oldVersions.length} 段已有历史成片：${oldVersions.slice(0, 8).join('、')}。当前版本不同，重新生成会收费。确认继续核价？`
-      )
-    )
-      return;
-    const q = (await invoke('quote_batch', {
-      revision: plan.revision,
-      shotIds: ids,
-      projectId: view.selectedProject.id
-    })) as BatchQuote;
-    setJobReport(null);
-    setQuote(q);
-    setPage('production');
-    setMessage(`已获取报价：共 ${q.items.length} 段，合计 ${q.totalPoints} 积分（尚未提交）`);
-  };
-
-  const handleSubmit = async () => {
-    if (!quote) return;
-    if (
-      busy ||
-      dirty ||
-      historical ||
-      configChanged ||
-      quote.planRevision !== plan?.revision ||
-      !quote.items.every((i) => checked.has(i.shotId) && state.eligible.has(i.shotId))
-    ) {
-      setQuote(null);
-      setError(t('quoteStale'));
-      return;
-    }
-    const budget = Number(budgetEl.current?.value);
-    try {
-      const res = (await invoke('submit_batch', {
-        token: quote.token,
-        maxBudgetPoints: budget
-      })) as { submitted: Array<{ shotId: string; status: string }>; failed: Array<{ shotId: string; error: string }> };
-      setQuote(null);
-      setChecked(new Set());
-      const remaining = Math.max(0, quote.items.length - res.submitted.length - res.failed.length);
-      const summary = `已受理 ${res.submitted.length} 段，失败/待核/跳过 ${res.failed.length} 段，未提交 ${remaining} 段`;
-      setJobReport({ summary, errors: res.failed.map((i) => `${i.shotId}：${i.error}`) });
-      setMessage(summary);
-      if (res.submitted.length) setPage('delivery');
-      panelRef.current?.scrollTo(0, 0);
-      await refresh();
-    } catch (err) {
-      setQuote(null);
-      setChecked(new Set());
-      setMessage('');
-      await refresh();
-      setError(`${err instanceof Error ? err.message : String(err)}。请先核对任务，不要重复提交。`);
-    }
-  };
-
   const handleExportIssueReport = async () => {
     const rep = (await invoke('export_issue_report', {})) as IssueReportExport;
     setIssueReport(rep);
@@ -725,62 +591,6 @@ export function StudioPanel({
     );
   };
 
-  const handleSelectUnlockedNextShots = () => changeSelection(selectionFor(state.next, 'all'));
-  const handleSync = async (extract: boolean) => {
-    setJobReport(null);
-    try {
-      const result = await invoke('sync_report', {
-        downloadVideos: extract,
-        projectId: view?.selectedProject?.id,
-        outputDir: extract ? outputDirInput.trim() || undefined : undefined
-      });
-      const tails: Array<{ uploadedUrl?: string; nextShotId?: string }> = result.extractedTails;
-      const snapshot = extract ? await refresh() : undefined;
-      if (!extract)
-        setView((old) =>
-          old && old.workspaceRoot === view?.workspaceRoot && old.selectedProject?.id === view?.selectedProject?.id
-            ? { ...old, jobs: result.jobs }
-            : old
-        );
-      const available = productionState(snapshot?.plan?.shots ?? [], result.jobs).eligible;
-      const unlocked = tails.filter(
-        (r) => r.nextShotId && available.has(r.nextShotId) && !state.eligible.has(r.nextShotId)
-      );
-      setPollError('');
-      setLastCheck(new Date().toLocaleTimeString());
-      const summary = extract
-        ? `${t('extracted')} ${tails.length} · ${t('uploaded')} ${tails.filter((r) => r.uploadedUrl).length} · ${t('unlocked')} ${unlocked.length}`
-        : t('syncDone');
-      setJobReport({ summary, errors: result.errors });
-    } catch (err) {
-      setJobReport({ summary: t('checkLater'), errors: [String(err)] });
-    }
-  };
-  const download = async (requestIds: string[]) => {
-    setJobReport(null);
-    try {
-      const result = (await invoke('download_videos', {
-        requestIds,
-        projectId: view?.selectedProject?.id,
-        outputDir: outputDirInput.trim() || undefined
-      })) as import('../lingju/downloads.ts').DownloadReport;
-      const paths = new Map(result.items.filter((i) => i.relativePath).map((i) => [i.requestId, i.relativePath]));
-      setView((old) =>
-        old && old.workspaceRoot === view?.workspaceRoot && old.selectedProject?.id === view?.selectedProject?.id
-          ? {
-              ...old,
-              jobs: old.jobs.map((j) => (paths.has(j.requestId) ? { ...j, videoLocalPath: paths.get(j.requestId) } : j))
-            }
-          : old
-      );
-      setJobReport({
-        summary: `${t('received')} ${result.downloaded} · ${t('skipped')} ${result.skipped} · ${t('failed')} ${result.failed}`,
-        errors: result.items.filter((item) => item.error).map((item) => `${item.shotId}：${item.error}`)
-      });
-    } catch (err) {
-      setJobReport({ summary: t('failed'), errors: [String(err)] });
-    }
-  };
   React.useEffect(() => {
     setPreview(null);
     setImagePending(false);
@@ -808,7 +618,7 @@ export function StudioPanel({
   const prepareDraft = (all: boolean) => {
     if (!plan || !activeShot || historical || dirty) return;
     const text = directionDraft(plan, all ? rows.map((s) => s.id) : [activeShot.id]);
-    setQuote(null);
+    production.clearQuote();
     setDraftText(text);
     try {
       if (fillDraft(text)) {
@@ -951,7 +761,7 @@ export function StudioPanel({
     }
     if (quote && target !== page) {
       setError(t('quoteStale'));
-      setQuote(null);
+      production.clearQuote();
     }
     if (target !== 'setup') setProposal(undefined);
     setPage(target);
@@ -976,7 +786,7 @@ export function StudioPanel({
     );
   const markDirty = () => {
     setDirty(true);
-    setQuote(null);
+    production.clearQuote();
     setDraftText('');
     setMessage('');
   };
@@ -1001,7 +811,7 @@ export function StudioPanel({
         ready: state.available.length,
         refresh: () => void refresh(),
         setReview: (on: boolean) => {
-          setQuote(null);
+          production.clearQuote();
           setMessage('');
           setError('');
           setReview(on);
