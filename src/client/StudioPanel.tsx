@@ -10,6 +10,9 @@ import type {
 import { STUDIO_CSS } from './styles.ts';
 import { ArchivePage } from './ArchivePage.tsx';
 import { PlanCompare } from './PlanCompare.tsx';
+import { SetupSection } from './SetupSection.tsx';
+import { ProductionSection } from './ProductionSection.tsx';
+import { LibrarySection } from './LibrarySection.tsx';
 import { ARCHIVE_CSS } from './archive-styles.ts';
 import type { ShelfEntry, ShelfPage, ShelfQuery } from '../shared/archive.ts';
 import { StageCanvas } from './StageCanvas.tsx';
@@ -1217,647 +1220,98 @@ export function StudioPanel({
               )
           })
         ),
-      h(
-        'section',
-        section('setup'),
-        !plan &&
-          h(ProjectShelf, {
-            view,
-            t,
-            busy,
-            onLoad: (path: string) => void loadWorkspaceFolder(path),
-            pick: () => runAction(handlePickFolder())
-          }),
-        h(
-          'div',
-          { className: 'jx-row jx-between jx-note jx-profile' },
-          connected
-            ? h(
-                'div',
-                { className: 'jx-muted' },
-                `已连接灵矩（${view.connection.server === 'test' ? '测试服' : '正式服'}）`,
-                view.connection.accountName ? ` · ${view.connection.accountName}` : '',
-                view.connection.points != null ? ` · 积分 ${view.connection.points}` : '',
-                view.selectedProject
-                  ? ` · 项目 #${view.selectedProject.id} ${view.selectedProject.name}`
-                  : ' · 未绑定项目'
-              )
-            : h(
-                'div',
-                { className: 'jx-warn' },
-                view.connection.message || '尚未登录灵矩，请在宿主侧栏登录灵矩账号',
-                ' ',
-                h('a', { href: view.connection.workbenchUrl, target: '_blank', rel: 'noreferrer' }, '打开灵矩工作台 ↗')
-              ),
-          action(t('openArchive'), () => go('archive')),
-          plan && action(t('goBoard'), () => go('board'))
-        ),
-        // The local folder and remote project are a single setup column, independent of option height.
-        h(
-          'div',
-          { className: 'jx-setup-stack' },
-          h(
-            'div',
-            { className: 'jx-card jx-setup-source' },
-            h('h3', { className: 'jx-label' }, h(Glyph, { name: 'setup' }), t('openProject')),
-            Boolean(view.restored?.length) &&
-              Boolean(plan || !view.recent?.length) &&
-              h(
-                'div',
-                { className: 'jx-row' },
-                h('span', { className: 'jx-muted' }, t('restored')),
-                view.restored!.map((r) =>
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      key: r.path,
-                      title: r.path,
-                      className: 'jx-btn jx-restored',
-                      disabled: busy || dirty || r.path === view.workspaceRoot,
-                      onClick: () => void loadWorkspaceFolder(r.path)
-                    },
-                    `#${r.projectId} · ${r.name}`
-                  )
-                )
-              ),
-            historical && h('div', { className: 'jx-warn', role: 'status' }, t('oldCatalog')),
-            connected &&
-              view.selectedProject &&
-              h(
-                'div',
-                { className: 'jx-row' },
-                action(t('inspect'), () => runAction(inspect()), dirty),
-                plan &&
-                  action(
-                    '预览图库刷新与重排',
-                    () => runAction(handleRefresh()),
-                    dirty || (configChanged && !historical)
-                  )
-              ),
-            audit && h('pre', { className: 'jx-pre', role: 'status' }, audit),
-            h(
-              'div',
-              { className: 'jx-row jx-field-row jx-path-row' },
-              h('input', {
-                className: 'jx-input jx-grow',
-                placeholder: '工程文件夹路径（可点右侧选择或手动输入后载入）',
-                value: folderInput,
-                onChange: (e: React.ChangeEvent<HTMLInputElement>) => setFolderInput(e.target.value),
-                onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
-                  if (e.key === 'Enter' && !busy && !dirty) void loadWorkspaceFolder(folderInput);
-                }
-              }),
-              h(
-                'button',
-                { className: 'jx-btn', disabled: busy, onClick: () => runAction(handlePickFolder()), type: 'button' },
-                '选择文件夹'
-              ),
-              h(
-                'button',
-                {
-                  className: 'jx-btn',
-                  disabled: busy || dirty,
-                  onClick: () => void loadWorkspaceFolder(folderInput),
-                  type: 'button'
-                },
-                '载入'
-              )
-            ),
-            h(
-              'div',
-              { className: 'jx-muted' },
-              '当前工程：',
-              view.workspaceRoot,
-              view.scripts.length === 0 ? '（根目录未发现 TXT / DOCX 剧本，请选择正确的剧集文件夹）' : ''
-            )
-          ),
-          // Project matching
-          connected
-            ? h(
-                'div',
-                { className: 'jx-card jx-setup-link' },
-                h('h3', { className: 'jx-label' }, h(Glyph, { name: 'library' }), t('projectLink')),
-                h(
-                  'div',
-                  { className: 'jx-row jx-field-row jx-query-row' },
-                  h('input', {
-                    className: 'jx-input jx-grow',
-                    placeholder: '按项目名检索手动抽项目',
-                    value: projectQuery,
-                    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setProjectQuery(e.target.value)
-                  }),
-                  h(
-                    'button',
-                    {
-                      className: 'jx-btn',
-                      disabled: busy,
-                      onClick: () => runAction(handleQueryProjects()),
-                      type: 'button'
-                    },
-                    '查询项目'
-                  )
-                ),
-                projects.length > 0
-                  ? h(
-                      'div',
-                      { className: 'jx-row' },
-                      projects.map((p) =>
-                        h(
-                          'button',
-                          {
-                            key: p.id,
-                            className: 'jx-chip',
-                            disabled: busy,
-                            onClick: () => runAction(handleSelectProject(p)),
-                            type: 'button'
-                          },
-                          `${p.name} #${p.id}`
-                        )
-                      )
-                    )
-                  : null
-              )
-            : null
-        ),
-        h(
-          'div',
-          { className: 'jx-card jx-setup-options' },
-          h('h3', { className: 'jx-label' }, h(Glyph, { name: 'adjust' }), t('planSettings')),
-          h(
-            'label',
-            null,
-            '剧本文件 ',
-            h(
-              'select',
-              {
-                className: 'jx-select',
-                value: script,
-                onChange: (e: React.ChangeEvent<HTMLSelectElement>) => setScript(e.target.value)
-              },
-              view.scripts.length === 0
-                ? h('option', { value: '' }, '目录内没有 TXT / DOCX 剧本')
-                : view.scripts.map((s) => h('option', { key: s, value: s }, s))
-            )
-          ),
-          h(
-            'div',
-            { className: 'jx-row jx-field-row jx-episode-row' },
-            h(
-              'label',
-              { className: 'jx-grow' },
-              '生成集数 ',
-              h('input', {
-                className: 'jx-input',
-                placeholder: '留空 = 全剧本全部集数；可填 1-10 或 1,3,5-8',
-                value: episodeInput,
-                onChange: (e: React.ChangeEvent<HTMLInputElement>) => setEpisodeInput(e.target.value)
-              })
-            ),
-            h(
-              'button',
-              {
-                className: 'jx-btn',
-                type: 'button',
-                disabled: busy || !episodeInput.trim(),
-                onClick: () => setEpisodeInput('')
-              },
-              '全部集数'
-            )
-          ),
-          plan?.availableEpisodes?.length
-            ? h(
-                'div',
-                { className: 'jx-muted' },
-                `剧本可用集数：${formatEpisodeSelection(plan.availableEpisodes)}；当前计划：${
-                  plan.episodeSelection?.length ? `第 ${formatEpisodeSelection(plan.episodeSelection)} 集` : '全部集数'
-                }`
-              )
-            : h(
-                'div',
-                { className: 'jx-muted' },
-                '留空生成整个剧本全部集数；填写集数后只生成所选集的镜头和报价，便于按积分分批制作。'
-              ),
-          h(
-            'label',
-            { className: 'jx-row jx-warn' },
-            h('input', {
-              type: 'checkbox',
-              checked: allowMissing,
-              onChange: (e: React.ChangeEvent<HTMLInputElement>) => setAllowMissing(e.target.checked)
-            }),
-            '缺图/歧义镜头跳过缺失参考图继续生成（可能影响人物与场景一致性）'
-          ),
-          h(
-            'details',
-            { className: 'jx-advanced' },
-            h('summary', null, t('advanced')),
-            h(
-              'div',
-              { className: 'jx-row jx-field-row jx-path-row' },
-              h(
-                'label',
-                { className: 'jx-grow' },
-                '成片/尾帧存储文件夹 ',
-                h('input', {
-                  className: 'jx-input',
-                  placeholder: '相对工程目录，可输入新文件夹，如 匠序/成片与尾帧',
-                  value: outputDirInput,
-                  onChange: (e: React.ChangeEvent<HTMLInputElement>) => setOutputDirInput(e.target.value)
-                })
-              ),
-              h(
-                'button',
-                {
-                  className: 'jx-btn',
-                  type: 'button',
-                  disabled: busy,
-                  onClick: () => runAction(handlePickOutputDir())
-                },
-                '选择文件夹'
-              ),
-              h(
-                'button',
-                { className: 'jx-btn', type: 'button', disabled: busy, onClick: () => runAction(handleUseOutputDir()) },
-                '新建/使用'
-              )
-            ),
-            h(
-              'div',
-              { className: 'jx-muted' },
-              '成片和尾帧保存在该文件夹（工程目录内）；输入新路径后点“新建/使用”会自动创建。'
-            ),
-            h(
-              'div',
-              { className: 'jx-row' },
-              h(
-                'label',
-                { className: 'jx-grow' },
-                '片段组织 ',
-                h(
-                  'select',
-                  {
-                    className: 'jx-select',
-                    value: snippetStrategy,
-                    onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
-                      setSnippetStrategy(e.target.value as 'episode' | 'dedicated')
-                  },
-                  h('option', { value: 'episode' }, '按集创建片段（第1集、第2集…）'),
-                  h('option', { value: 'dedicated' }, '全部放入一个专属片段（匠序自动制作）')
-                )
-              )
-            ),
-            h(
-              'div',
-              { className: 'jx-muted' },
-              '按集创建：每集自动创建/复用片段文件夹“第N集”，片段内任务名保持场景镜头号 1-1、1-2、1-3…'
-            )
-          ),
-          h(
-            'div',
-            { className: 'jx-row jx-field-row jx-mode-row' },
-            h(
-              'label',
-              { className: 'jx-grow' },
-              '模式 ',
-              h(
-                'select',
-                {
-                  className: 'jx-select',
-                  value: mode,
-                  onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
-                    setMode(e.target.value as 'workbench' | 'flexible')
-                },
-                h('option', { value: 'workbench' }, '项目中心自动填充（推荐）'),
-                h('option', { value: 'flexible' }, '兼容模式（自选模型/精修）')
-              )
-            ),
-            h(
-              'label',
-              { className: 'jx-grow' },
-              '模板 ',
-              h(
-                'select',
-                {
-                  className: 'jx-select',
-                  value: templateId,
-                  onChange: (e: React.ChangeEvent<HTMLSelectElement>) => setTemplateId(e.target.value)
-                },
-                view.templates.map((t) => h('option', { key: t.id, value: t.id }, `${t.name} v${t.version}`))
-              )
-            )
-          ),
-          currentTemplate
-            ? h(
-                'div',
-                { className: 'jx-muted' },
-                currentTemplate.description,
-                ' ',
-                h(
-                  'details',
-                  null,
-                  h('summary', null, '查看模板内容'),
-                  h('pre', { className: 'jx-pre' }, currentTemplate.body)
-                )
-              )
-            : null,
-          h(
-            'div',
-            { className: 'jx-row jx-field-row jx-spec-row' },
-            h(
-              'label',
-              { className: 'jx-grow' },
-              '模型 ',
-              h(
-                'select',
-                {
-                  className: 'jx-select',
-                  value: modelCode,
-                  onChange: (e: React.ChangeEvent<HTMLSelectElement>) => setModelCode(e.target.value)
-                },
-                h('option', { value: '' }, '自动按实时能力选择'),
-                view.models.map((m) =>
-                  h(
-                    'option',
-                    { key: m.modelCode, value: m.modelCode },
-                    `${m.name} (${m.maxDuration}s/${m.maxImages}图)`
-                  )
-                )
-              )
-            ),
-            h(
-              'label',
-              null,
-              '画幅 ',
-              h(
-                'select',
-                {
-                  className: 'jx-select',
-                  value: aspectRatio,
-                  onChange: (e: React.ChangeEvent<HTMLSelectElement>) => setAspectRatio(e.target.value)
-                },
-                ['9:16', '16:9', '1:1'].map((v) => h('option', { key: v, value: v }, v))
-              )
-            ),
-            h(
-              'label',
-              null,
-              '分辨率 ',
-              h(
-                'select',
-                {
-                  className: 'jx-select',
-                  value: resolution,
-                  onChange: (e: React.ChangeEvent<HTMLSelectElement>) => setResolution(e.target.value)
-                },
-                ['480p', '720p', '1080p'].map((v) => h('option', { key: v, value: v }, v))
-              )
-            ),
-            h(
-              'label',
-              null,
-              '单段上限 ',
-              h('input', {
-                className: 'jx-input',
-                type: 'number',
-                min: 4,
-                max: 45,
-                value: maxSeconds,
-                onChange: (e: React.ChangeEvent<HTMLInputElement>) => setMaxSeconds(Number(e.target.value) || 45)
-              })
-            )
-          ),
-          h(
-            'button',
-            {
-              className: 'jx-btn jx-btn-primary',
-              disabled: busy || dirty || historical || !script,
-              onClick: () => runAction(handleBuild()),
-              type: 'button'
-            },
-            busy ? '处理中…' : plan ? t('previewArrange') : '生成分镜与站位'
-          ),
-          dirty && h('div', { className: 'jx-warn' }, t('dirty')),
-          proposed &&
-            plan &&
-            h(PlanCompare, {
-              before: plan,
-              after: proposed.after,
-              t,
-              lang,
-              busy: busy || dirty,
-              cancel: () => {
-                setProposal(undefined);
-                void refresh();
-              },
-              apply: () => runAction(proposed.operation === 'refresh_assets' ? handleRefresh(true) : handleBuild(true))
-            })
-        )
-      ),
-      h(
-        'section',
-        section('library'),
-        !plan &&
-          h(
-            'div',
-            { className: 'jx-note' },
-            t('setupFirst'),
-            action(t('setup'), () => go('setup'))
-          ),
-        plan &&
-          h(AssetManager, {
-            plan,
-            activeShot,
-            lang,
-            disabled: locked,
-            canJump: !busy && !dirty,
-            onJump: (i: number) => {
-              chooseShot(i);
-              go('board');
-            },
-            onPreview: showImage,
-            onExtra: (key: string, remove: boolean) => runAction(handleExtra(key, remove))
-          }),
-        // Upload local asset folder to Lingju project asset management
-        connected
-          ? h(
-              'details',
-              { className: 'jx-card jx-upload' },
-              h('summary', null, '本地资产上传（文件夹 / 单个补充）'),
-              h(
-                'div',
-                { className: 'jx-muted' },
-                '可直接选择项目根文件夹，自动识别 角色图/场景图/物品图/参考图 子文件夹；也支持文件前缀自动归类'
-              ),
-              h(
-                'div',
-                { className: 'jx-row jx-field-row jx-query-row' },
-                h('input', {
-                  className: 'jx-input jx-grow',
-                  placeholder: '本地项目文件夹 / 资产文件夹路径',
-                  value: assetFolder,
-                  onChange: (e: React.ChangeEvent<HTMLInputElement>) => setAssetFolder(e.target.value)
-                }),
-                h(
-                  'button',
-                  {
-                    className: 'jx-btn',
-                    disabled: busy,
-                    onClick: () => runAction(handlePickAssetFolder()),
-                    type: 'button'
-                  },
-                  '选择项目/资产文件夹'
-                )
-              ),
-              !view.selectedProject
-                ? h('div', { className: 'jx-warn' }, '请先在上方项目列表中点击选择目标项目，再上传资产。')
-                : h(
-                    'div',
-                    { className: 'jx-muted' },
-                    `上传目标项目：#${view.selectedProject.id} ${view.selectedProject.name}`
-                  ),
-              h(
-                'div',
-                { className: 'jx-row jx-field-row jx-path-row' },
-                h(
-                  'label',
-                  { className: 'jx-grow' },
-                  '未分类默认归入 ',
-                  h(
-                    'select',
-                    {
-                      className: 'jx-select',
-                      value: assetDefaultKind,
-                      onChange: (e: React.ChangeEvent<HTMLSelectElement>) => setAssetDefaultKind(e.target.value as any)
-                    },
-                    h('option', { value: 'reference' }, '参考图'),
-                    h('option', { value: 'character' }, '角色'),
-                    h('option', { value: 'scene' }, '场景'),
-                    h('option', { value: 'item' }, '物品')
-                  )
-                ),
-                h(
-                  'button',
-                  {
-                    className: 'jx-btn',
-                    disabled: busy || !assetFolder.trim(),
-                    onClick: () => runAction(handleUploadAssets(true)),
-                    type: 'button'
-                  },
-                  '扫描预览'
-                ),
-                h(
-                  'button',
-                  {
-                    className: 'jx-btn jx-btn-primary',
-                    disabled:
-                      busy ||
-                      dirty ||
-                      historical ||
-                      !assetFolder.trim() ||
-                      !view.selectedProject ||
-                      !assetReport?.dryRun ||
-                      !assetReport.total ||
-                      assetReport.inputPath !== assetFolder ||
-                      assetReport.inputKind !== assetDefaultKind ||
-                      assetReport.projectId !== view.selectedProject.id,
-                    onClick: () => runAction(handleUploadAssets(false)),
-                    type: 'button'
-                  },
-                  '上传到当前项目'
-                )
-              ),
-              h('div', { className: 'jx-muted' }, '—— 单个补充资产（上传后请到工程页预览图库变化）——'),
-              h(
-                'div',
-                { className: 'jx-row' },
-                h('input', {
-                  ref: singleFileInputRef,
-                  type: 'file',
-                  accept: 'image/png,image/jpeg,image/webp',
-                  onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
-                    const file = e.target.files?.[0] ?? null;
-                    setSingleAssetFile(file);
-                    if (file && !singleAssetName.trim()) {
-                      setSingleAssetName(file.name.replace(/\.[^.]+$/, ''));
-                    }
-                  }
-                }),
-                h(
-                  'span',
-                  { className: 'jx-muted' },
-                  singleAssetFile ? `已选择：${singleAssetFile.name}` : '点击选择本地图片（PNG / JPEG / WebP）'
-                )
-              ),
-              h(
-                'div',
-                { className: 'jx-row jx-field-row jx-single-row' },
-                h(
-                  'label',
-                  null,
-                  '类别 ',
-                  h(
-                    'select',
-                    {
-                      className: 'jx-select',
-                      value: singleAssetKind,
-                      onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
-                        setSingleAssetKind(e.target.value as AssetKind)
-                    },
-                    h('option', { value: 'character' }, '角色'),
-                    h('option', { value: 'scene' }, '场景'),
-                    h('option', { value: 'item' }, '物品'),
-                    h('option', { value: 'reference' }, '参考图')
-                  )
-                ),
-                h(
-                  'label',
-                  { className: 'jx-grow' },
-                  '资产名称（留空用文件名） ',
-                  h('input', {
-                    className: 'jx-input',
-                    placeholder: '如 格雷（需与剧本角色名一致）',
-                    value: singleAssetName,
-                    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setSingleAssetName(e.target.value)
-                  })
-                ),
-                h(
-                  'button',
-                  {
-                    className: 'jx-btn jx-btn-primary',
-                    disabled: busy || dirty || historical || !singleAssetFile || !view.selectedProject,
-                    onClick: () => runAction(handleUploadSingleAsset()),
-                    type: 'button'
-                  },
-                  '上传补充资产'
-                )
-              ),
-              assetReport
-                ? h(
-                    'div',
-                    null,
-                    h(
-                      'div',
-                      { className: 'jx-muted' },
-                      `共 ${assetReport.total} 项 · 成功 ${assetReport.uploaded} · 跳过 ${assetReport.skipped} · 失败 ${assetReport.failed}`
-                    ),
-                    (assetReport.items ?? [])
-                      .slice(0, 12)
-                      .map((it: any) =>
-                        h(
-                          'div',
-                          { key: it.relativePath, className: 'jx-muted' },
-                          `${it.status} · ${it.kind} · ${it.name}${it.error ? ' · ' + it.error : ''}`
-                        )
-                      ),
-                    (assetReport.warnings ?? []).length > 0
-                      ? h('div', { className: 'jx-warn' }, assetReport.warnings.join('；'))
-                      : null
-                  )
-                : null
-            )
-          : null
-      ),
+      h(SetupSection, {
+        action,
+        allowMissing,
+        aspectRatio,
+        audit,
+        busy,
+        configChanged,
+        connected,
+        currentTemplate,
+        dirty,
+        episodeInput,
+        folderInput,
+        go,
+        handleBuild,
+        handlePickFolder,
+        handlePickOutputDir,
+        handleQueryProjects,
+        handleRefresh,
+        handleSelectProject,
+        handleUseOutputDir,
+        historical,
+        inspect,
+        loadWorkspaceFolder,
+        maxSeconds,
+        mode,
+        modelCode,
+        outputDirInput,
+        plan,
+        projectQuery,
+        projects,
+        proposed,
+        refresh,
+        resolution,
+        runAction,
+        script,
+        snippetStrategy,
+        templateId,
+        view,
+        t,
+        lang,
+        section,
+        setAllowMissing,
+        setAspectRatio,
+        setEpisodeInput,
+        setFolderInput,
+        setMaxSeconds,
+        setMode,
+        setModelCode,
+        setOutputDirInput,
+        setProjectQuery,
+        setProposal,
+        setResolution,
+        setScript,
+        setSnippetStrategy,
+        setTemplateId
+      }),
+      h(LibrarySection, {
+        section,
+        assetDefaultKind,
+        t,
+        lang,
+        view,
+        plan,
+        activeShot,
+        busy,
+        dirty,
+        connected,
+        historical,
+        locked,
+        error,
+        go,
+        action,
+        runAction,
+        chooseShot,
+        showImage,
+        handleExtra,
+        handleUploadSingleAsset,
+        handleUploadAssets,
+        handlePickAssetFolder,
+        assetFolder,
+        assetReport,
+        singleAssetFile,
+        singleAssetName,
+        singleAssetKind,
+        singleFileInputRef,
+        setAssetFolder,
+        setAssetDefaultKind,
+        setAssetReport,
+        setSingleAssetFile,
+        setSingleAssetName,
+        setSingleAssetKind
+      }),
       plan &&
         h(
           'section',
@@ -2210,168 +1664,37 @@ export function StudioPanel({
                 : null
             )
         ),
-      h(
-        'section',
-        section('production'),
-        jobReport &&
-          jobReport.errors.length > 0 &&
-          h(
-            'section',
-            { className: 'jx-note jx-warn jx-batch-error', role: 'alert' },
-            h('strong', null, jobReport.summary),
-            jobReport.errors.map((err, i) => h('div', { key: i }, err)),
-            action(t('checkLater') + ' →', () => go('delivery'))
-          ),
-        plan &&
-          h(
-            'div',
-            { className: 'jx-card jx-batch' },
-            h('h3', { className: 'jx-label' }, h(Glyph, { name: 'board' }), t('queueScope')),
-            h(
-              'div',
-              { className: 'jx-row jx-batch-picks' },
-              action(t('trial'), () => select('trial'), dirty || !state.available.length),
-              action(`${t('all')} (${state.available.length})`, () => select('all'), !state.available.length),
-              action(t('clear'), () => select('none'), !checked.size),
-              h(
-                'strong',
-                { role: 'status' },
-                `${t('marked')} ${checked.size} / ${rows.length}${checked.size === 1 ? ` · ${[...checked][0]}` : ''}`
-              )
-            ),
-            h('div', { className: 'jx-muted' }, t('pickHint')),
-            checked.size > 0 &&
-              h(
-                'details',
-                { className: 'jx-selected-list' },
-                h('summary', null, `已选镜头（${checked.size}）`),
-                [...checked].map((id) => h('span', { key: id, className: 'jx-badge' }, id))
-              ),
-            configChanged && h('div', { className: 'jx-warn' }, t('configDirty')),
-            plan.mode === 'workbench' && rows.some((r) => Boolean(r.previousShotId))
-              ? h(
-                  'div',
-                  { className: 'jx-warn' },
-                  `同场多段需按顺序生成：本计划有 ${rows.filter((r) => r.issues.some((i) => i.code === 'WAITING_TAIL_FRAME')).length} 段在等待前段尾帧。每场先生成第一段；成功后点「提取续接尾帧并上传」，按回执复核实际解锁数量。`
-                )
-              : null,
-            plan.mode === 'workbench' && rows.some((r) => Boolean(r.previousShotId))
-              ? h(
-                  'div',
-                  { className: 'jx-row jx-between' },
-                  h('span', { className: 'jx-muted' }, `已解锁的后续段：${state.next.length} 段`),
-                  h(
-                    'button',
-                    {
-                      className: 'jx-btn',
-                      type: 'button',
-                      disabled: busy || dirty || !state.next.length,
-                      onClick: () => handleSelectUnlockedNextShots()
-                    },
-                    '替换为已解锁后续段'
-                  )
-                )
-              : null,
-            action(t('goBoard'), () => go('board'))
-          ),
-        plan &&
-          h(ProductionQueue, {
-            plan,
-            jobs: view.jobs,
-            checked,
-            lang,
-            onSelect: setChecked,
-            disabled:
-              busy ||
-              !!quote ||
-              dirty ||
-              configChanged ||
-              !visible ||
-              page !== 'production' ||
-              review ||
-              !connected ||
-              !view.selectedProject ||
-              historical
-          }),
-        plan &&
-          h(
-            'div',
-            { className: 'jx-card jx-payment' },
-            h('h3', { className: 'jx-label' }, h(Glyph, { name: 'check' }), t('authorize')),
-            h(
-              'div',
-              { className: 'jx-row jx-between' },
-              h('span', { className: 'jx-muted' }, `已选 ${checked.size} 段`),
-              h(
-                'button',
-                {
-                  className: 'jx-btn jx-btn-primary',
-                  disabled:
-                    busy ||
-                    dirty ||
-                    historical ||
-                    configChanged ||
-                    !connected ||
-                    checked.size === 0 ||
-                    !view.selectedProject ||
-                    !!quote,
-                  onClick: () => runAction(handleQuote()),
-                  type: 'button'
-                },
-                '上传所选并核算积分'
-              )
-            )
-          ),
-        // Quote confirmation
-        quote
-          ? h(
-              'div',
-              { className: 'jx-card jx-quote', ref: quoteRef },
-              h('strong', null, `确认报价：${quote.project.name} #${quote.project.id}`),
-              quote.items.map((item) =>
-                h(
-                  'div',
-                  { key: item.shotId, className: 'jx-muted' },
-                  `${item.shotId} · ${item.modelName} · ${item.duration}s · ${item.costPoints} 积分`
-                )
-              ),
-              h('div', null, `合计：${quote.totalPoints} 积分（跳过已有回执 ${quote.skippedCount} 段）`),
-              h(
-                'label',
-                null,
-                '本批积分上限 ',
-                h('input', {
-                  ref: budgetEl,
-                  key: quote.token,
-                  className: 'jx-input',
-                  type: 'number',
-                  min: 0,
-                  defaultValue: quote.totalPoints,
-                  style: { width: 100 }
-                })
-              ),
-              h(
-                'div',
-                { className: 'jx-row' },
-                h(
-                  'button',
-                  {
-                    className: 'jx-btn jx-btn-primary',
-                    disabled: busy || dirty || configChanged,
-                    onClick: () => runAction(handleSubmit()),
-                    type: 'button'
-                  },
-                  `确认扣费并生成 ${quote.items.length} 段`
-                ),
-                h(
-                  'button',
-                  { className: 'jx-btn', disabled: busy, onClick: () => setQuote(null), type: 'button' },
-                  '取消'
-                )
-              )
-            )
-          : null
-      ),
+      h(ProductionSection, {
+        t,
+        lang,
+        visible,
+        page,
+        review,
+        go,
+        select,
+        checked,
+        setChecked,
+        quote,
+        setQuote,
+        jobReport,
+        state,
+        rows,
+        plan,
+        view,
+        busy,
+        dirty,
+        historical,
+        configChanged,
+        connected,
+        action,
+        runAction,
+        handleSelectUnlockedNextShots,
+        handleQuote,
+        handleSubmit,
+        budgetEl,
+        quoteRef,
+        section
+      }),
       h(
         'section',
         section('delivery'),

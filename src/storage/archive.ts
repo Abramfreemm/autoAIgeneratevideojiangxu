@@ -84,20 +84,18 @@ function receiptInfo(jobs: VideoJobRecord[], plan: ProjectPlan) {
 }
 type ReceiptInfo = ReturnType<typeof receiptInfo>;
 function planRows(plan: ProjectPlan, jobs: ReceiptInfo, offset: number): ShelfRow[] {
-  return plan.shots
-    .slice(offset, offset + 5)
-    .map((s) => ({
-      id: s.id,
-      source: s.source,
-      direction: s.direction,
-      heading: s.heading,
-      duration: s.duration,
-      assets: s.references.map((r) => `${r.slotKey} · ${r.refKey ? r.label : '未绑定'}`),
-      issues: s.issues.map((i) => i.message),
-      receipts: jobs
-        .filter((j) => j.shotId === s.id)
-        .map((j) => ({ taskId: j.taskId, status: j.status, matching: j.lineage === s.lineage }))
-    }));
+  return plan.shots.slice(offset, offset + 5).map((s) => ({
+    id: s.id,
+    source: s.source,
+    direction: s.direction,
+    heading: s.heading,
+    duration: s.duration,
+    assets: s.references.map((r) => `${r.slotKey} · ${r.refKey ? r.label : '未绑定'}`),
+    issues: s.issues.map((i) => i.message),
+    receipts: jobs
+      .filter((j) => j.shotId === s.id)
+      .map((j) => ({ taskId: j.taskId, status: j.status, matching: j.lineage === s.lineage }))
+  }));
 }
 async function publish(base: string, meta: RecordMeta, body: Buffer) {
   const dir = directory(base);

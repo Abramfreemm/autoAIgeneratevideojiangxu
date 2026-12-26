@@ -1,0 +1,238 @@
+/* @jsxRuntime classic */
+import * as React from 'react';
+import type { BatchQuote, ProjectPlan, ShotPlan, StudioViewSnapshot } from '../shared/types.ts';
+import { Glyph, type Page } from './Director.tsx';
+import { ProductionQueue } from './ProductionQueue.tsx';
+import { productionState } from './production.ts';
+import type { JobReport } from './VideoJobs.tsx';
+import type { Translate } from './translations.ts';
+
+export interface ProductionSectionProps {
+  t: Translate;
+  lang: 'zh' | 'en';
+  visible: boolean;
+  page: Page;
+  review: boolean;
+  go: (target: Page) => void;
+  select: (mode: 'trial' | 'all' | 'none') => void;
+  checked: Set<string>;
+  setChecked: React.Dispatch<React.SetStateAction<Set<string>>>;
+  quote: BatchQuote | null;
+  setQuote: React.Dispatch<React.SetStateAction<BatchQuote | null>>;
+  jobReport: JobReport | null;
+  state: ReturnType<typeof productionState>;
+  rows: ShotPlan[];
+  plan: ProjectPlan | null;
+  view: StudioViewSnapshot;
+  busy: boolean;
+  dirty: boolean;
+  historical: boolean;
+  configChanged: boolean;
+  connected: boolean;
+  action: (text: string, fn: () => void, disabled?: boolean) => React.ReactElement;
+  runAction: (task: Promise<unknown>) => void;
+  handleSelectUnlockedNextShots: () => void;
+  handleQuote: () => Promise<unknown>;
+  handleSubmit: () => Promise<unknown>;
+  budgetEl: React.RefObject<HTMLInputElement>;
+  quoteRef: React.RefObject<HTMLDivElement>;
+  section: (page: Page) => { className: string; hidden: boolean; 'aria-label': string };
+}
+
+const h = React.createElement;
+
+/**
+ * Batch selection, authorization and quote confirmation. No network call happens
+ * here by itself: every quote or submission is started by an explicit click.
+ */
+export function ProductionSection(props: ProductionSectionProps) {
+  const {
+    t,
+    lang,
+    visible,
+    page,
+    review,
+    go,
+    select,
+    checked,
+    setChecked,
+    quote,
+    setQuote,
+    jobReport,
+    state,
+    rows,
+    plan,
+    view,
+    busy,
+    dirty,
+    historical,
+    configChanged,
+    connected,
+    action,
+    runAction,
+    handleSelectUnlockedNextShots,
+    handleQuote,
+    handleSubmit,
+    budgetEl,
+    quoteRef,
+    section
+  } = props;
+  return h(
+    'section',
+    section('production'),
+    jobReport &&
+      jobReport.errors.length > 0 &&
+      h(
+        'section',
+        { className: 'jx-note jx-warn jx-batch-error', role: 'alert' },
+        h('strong', null, jobReport.summary),
+        jobReport.errors.map((err, i) => h('div', { key: i }, err)),
+        action(t('checkLater') + ' →', () => go('delivery'))
+      ),
+    plan &&
+      h(
+        'div',
+        { className: 'jx-card jx-batch' },
+        h('h3', { className: 'jx-label' }, h(Glyph, { name: 'board' }), t('queueScope')),
+        h(
+          'div',
+          { className: 'jx-row jx-batch-picks' },
+          action(t('trial'), () => select('trial'), dirty || !state.available.length),
+          action(`${t('all')} (${state.available.length})`, () => select('all'), !state.available.length),
+          action(t('clear'), () => select('none'), !checked.size),
+          h(
+            'strong',
+            { role: 'status' },
+            `${t('marked')} ${checked.size} / ${rows.length}${checked.size === 1 ? ` · ${[...checked][0]}` : ''}`
+          )
+        ),
+        h('div', { className: 'jx-muted' }, t('pickHint')),
+        checked.size > 0 &&
+          h(
+            'details',
+            { className: 'jx-selected-list' },
+            h('summary', null, `已选镜头（${checked.size}）`),
+            [...checked].map((id) => h('span', { key: id, className: 'jx-badge' }, id))
+          ),
+        configChanged && h('div', { className: 'jx-warn' }, t('configDirty')),
+        plan.mode === 'workbench' && rows.some((r) => Boolean(r.previousShotId))
+          ? h(
+              'div',
+              { className: 'jx-warn' },
+              `同场多段需按顺序生成：本计划有 ${rows.filter((r) => r.issues.some((i) => i.code === 'WAITING_TAIL_FRAME')).length} 段在等待前段尾帧。每场先生成第一段；成功后点「提取续接尾帧并上传」，按回执复核实际解锁数量。`
+            )
+          : null,
+        plan.mode === 'workbench' && rows.some((r) => Boolean(r.previousShotId))
+          ? h(
+              'div',
+              { className: 'jx-row jx-between' },
+              h('span', { className: 'jx-muted' }, `已解锁的后续段：${state.next.length} 段`),
+              h(
+                'button',
+                {
+                  className: 'jx-btn',
+                  type: 'button',
+                  disabled: busy || dirty || !state.next.length,
+                  onClick: () => handleSelectUnlockedNextShots()
+                },
+                '替换为已解锁后续段'
+              )
+            )
+          : null,
+        action(t('goBoard'), () => go('board'))
+      ),
+    plan &&
+      h(ProductionQueue, {
+        plan,
+        jobs: view.jobs,
+        checked,
+        lang,
+        onSelect: setChecked,
+        disabled:
+          busy ||
+          !!quote ||
+          dirty ||
+          configChanged ||
+          !visible ||
+          page !== 'production' ||
+          review ||
+          !connected ||
+          !view.selectedProject ||
+          historical
+      }),
+    plan &&
+      h(
+        'div',
+        { className: 'jx-card jx-payment' },
+        h('h3', { className: 'jx-label' }, h(Glyph, { name: 'check' }), t('authorize')),
+        h(
+          'div',
+          { className: 'jx-row jx-between' },
+          h('span', { className: 'jx-muted' }, `已选 ${checked.size} 段`),
+          h(
+            'button',
+            {
+              className: 'jx-btn jx-btn-primary',
+              disabled:
+                busy ||
+                dirty ||
+                historical ||
+                configChanged ||
+                !connected ||
+                checked.size === 0 ||
+                !view.selectedProject ||
+                !!quote,
+              onClick: () => runAction(handleQuote()),
+              type: 'button'
+            },
+            '上传所选并核算积分'
+          )
+        )
+      ),
+    // Quote confirmation
+    quote
+      ? h(
+          'div',
+          { className: 'jx-card jx-quote', ref: quoteRef },
+          h('strong', null, `确认报价：${quote.project.name} #${quote.project.id}`),
+          quote.items.map((item) =>
+            h(
+              'div',
+              { key: item.shotId, className: 'jx-muted' },
+              `${item.shotId} · ${item.modelName} · ${item.duration}s · ${item.costPoints} 积分`
+            )
+          ),
+          h('div', null, `合计：${quote.totalPoints} 积分（跳过已有回执 ${quote.skippedCount} 段）`),
+          h(
+            'label',
+            null,
+            '本批积分上限 ',
+            h('input', {
+              ref: budgetEl,
+              key: quote.token,
+              className: 'jx-input',
+              type: 'number',
+              min: 0,
+              defaultValue: quote.totalPoints,
+              style: { width: 100 }
+            })
+          ),
+          h(
+            'div',
+            { className: 'jx-row' },
+            h(
+              'button',
+              {
+                className: 'jx-btn jx-btn-primary',
+                disabled: busy || dirty || configChanged,
+                onClick: () => runAction(handleSubmit()),
+                type: 'button'
+              },
+              `确认扣费并生成 ${quote.items.length} 段`
+            ),
+            h('button', { className: 'jx-btn', disabled: busy, onClick: () => setQuote(null), type: 'button' }, '取消')
+          )
+        )
+      : null
+  );
+}
