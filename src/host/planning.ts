@@ -1,54 +1,31 @@
 // Workspace view, plan preview/commit, reference binding, manual edits and reports.
 import { StudioCore } from './core.ts';
-import { readFile, readdir, mkdir, appendFile, writeFile, mkdtemp, rm, stat, lstat } from 'node:fs/promises';
-import { detectMediaFormat } from '../shared/media-domains.ts';
-import { downloadFinishedVideos, type DownloadReport } from '../lingju/downloads.ts';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
+
 import { renderBlockingPlate } from '../blocking/plate.ts';
 import { applyDirectionEdits } from '../core/direction-edits.ts';
-import { scanLocalAssets } from '../core/asset-matcher.ts';
+
 import { planQueue } from '../core/production-queue.ts';
-import { tmpdir } from 'node:os';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { randomUUID } from 'node:crypto';
+
+import { join } from 'node:path';
+
 import type {
-  AssetKind,
-  BatchQuote,
   CatalogAsset,
-  LingjuConnectionState,
   LingjuProjectSummary,
-  LingjuServerId,
   PlanOptions,
   ProjectPlan,
-  PromptTemplate,
   ShotPlan,
   StudioViewSnapshot,
-  VideoJobRecord,
   VideoModelSpec
 } from '../shared/types.ts';
 import { assertCondition, JiangxuError } from '../shared/errors.ts';
 import { sha256Hex } from '../shared/crypto.ts';
 import { planRevision } from '../core/plan-revision.ts';
-import { LingjuAuthBridge, type CredentialsServiceLike } from '../lingju/auth-bridge.ts';
-import { LingjuClient } from '../lingju/client.ts';
-import { LingjuUploader } from '../lingju/uploader.ts';
-import { LingmengBindingManager } from '../lingju/bindings.ts';
-import {
-  createBatchQuote,
-  ensureDedicatedSnippet,
-  submitBatchQuote,
-  syncOwnerJobs,
-  type SyncBatchResult
-} from '../lingju/pipeline.ts';
-import { StudioRepository } from '../storage/repository.ts';
-import { queryShelf, singleEntry, SCRIPT_MAX } from '../storage/archive.ts';
-import type { ShelfQuery, ShelfPage } from '../shared/archive.ts';
-import { scanDigest, scanAssetFolder, uploadAssetFolderToLingju, uploadSingleAssetToLingju } from '../lingju/assets.ts';
+
 import { parseEpisodeSelection } from '../shared/episodes.ts';
 import { assertPathInsideWorkspace, buildProjectPlan, listWorkspaceScripts } from '../core/planner.ts';
-import { PromptTemplateRegistry } from '../core/templates.ts';
+
 import { buildIssueReport } from '../core/issue-report.ts';
-import type { JiangxuConfig } from './config.ts';
-import { DEFAULT_CONFIG, resolveConfig } from './config.ts';
 
 export class PlanningService {
   private readonly core: StudioCore;
