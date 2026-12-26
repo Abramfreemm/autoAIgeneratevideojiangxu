@@ -4,9 +4,7 @@ import type { AssetKind, ProjectPlan, ShotPlan, StudioViewSnapshot } from '../sh
 import { AssetManager } from './AssetManager.tsx';
 import type { Page } from './Director.tsx';
 import type { Translate } from './translations.ts';
-import type { AssetUploadReport } from '../lingju/assets.ts';
-
-export type AssetReportState = AssetUploadReport & { inputPath?: string; inputKind?: string };
+import type { AssetReportState } from './asset-report.ts';
 
 export interface LibrarySectionProps {
   t: Translate;
