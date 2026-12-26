@@ -1,12 +1,5 @@
 import * as React from 'react';
-import type {
-  LingjuProjectSummary,
-  ProjectPlan,
-  ShotPlan,
-  StudioViewSnapshot,
-  VideoJobRecord,
-  IssueReportExport
-} from '../shared/types.ts';
+import type { ProjectPlan, ShotPlan, StudioViewSnapshot, VideoJobRecord, IssueReportExport } from '../shared/types.ts';
 import { STUDIO_CSS } from './styles.ts';
 import { ArchivePage } from './ArchivePage.tsx';
 import { SetupSection } from './SetupSection.tsx';
@@ -15,7 +8,10 @@ import { LibrarySection } from './LibrarySection.tsx';
 import { useProductionFlow } from './useProductionFlow.ts';
 import { usePlanForm } from './usePlanForm.ts';
 import { useArchiveBrowser } from './useArchiveBrowser.ts';
-import { navigatePanel, pageAfterPlanAdopted, pageAfterSnapshot } from './studio-machine.ts';
+import { useImagePreview } from './useImagePreview.ts';
+import { useProjectBinding } from './useProjectBinding.ts';
+import { usePlanEditing } from './usePlanEditing.ts';
+import { navigatePanel, pageAfterSnapshot } from './studio-machine.ts';
 import { useAssetUploads } from './useAssetUploads.ts';
 import { BoardSection } from './BoardSection.tsx';
 import { DeliverySection } from './DeliverySection.tsx';
@@ -24,10 +20,9 @@ import { formatEpisodeSelection } from '../shared/episodes.ts';
 import { Header, Mark, type Page } from './Director.tsx';
 import { BOARD_CSS } from './ShotBrowser.tsx';
 import { ThumbnailProvider, THUMB_CSS } from './Thumbnails.tsx';
-import { readImageSource } from './thumb-cache.ts';
 import { LIBRARY_CSS } from './library-styles.ts';
 import { DIRECTOR_CSS } from './director-styles.ts';
-import { directionDraft, editedDirection, productionState } from './production.ts';
+import { productionState } from './production.ts';
 import { PreviewImage } from './PreviewImage.tsx';
 import type { Translate } from './translations.ts';
 
@@ -61,19 +56,10 @@ export function StudioPanel({
   const [issuesOpen, setIssuesOpen] = React.useState(false);
   const [page, setPage] = React.useState<Page>('setup');
   const [review, setReview] = React.useState(false);
-  const [proposal, setProposal] = React.useState<{
-    before: string;
-    after: ProjectPlan;
-    operation: 'build_plan' | 'refresh_assets';
-    request: string;
-  }>();
-  const [imagePending, setImagePending] = React.useState(false);
-  const imageRequest = React.useRef<AbortController | null>(null);
   const [scope, setScope] = React.useState<'shot' | 'scene' | 'episode' | 'all'>('shot');
   const [audit, setAudit] = React.useState('');
   const editorRef = React.useRef<HTMLDivElement>(null);
   const [shotNavigation, revealShot] = React.useReducer((n: number) => n + 1, 0);
-  const [preview, setPreview] = React.useState<{ src: string; label: string } | null>(null);
   const [draftText, setDraftText] = React.useState('');
   const [dirty, setDirty] = React.useState(false);
   const [resetEdit, setResetEdit] = React.useState(0);
@@ -86,8 +72,6 @@ export function StudioPanel({
   const [message, setMessage] = React.useState('');
   const [error, setError] = React.useState('');
   const [activeIdx, setActiveIdx] = React.useState(0);
-  const [projects, setProjects] = React.useState<LingjuProjectSummary[]>([]);
-  const [projectQuery, setProjectQuery] = React.useState('');
   const [folderInput, setFolderInput] = React.useState('');
   const [issueReport, setIssueReport] = React.useState<IssueReportExport | null>(null);
   const workspaceRef = React.useRef<string>('');
@@ -95,6 +79,9 @@ export function StudioPanel({
   const requestInFlight = React.useRef(false);
 
   const assetResetRef = React.useRef<(folder: string) => void>(() => {});
+  const imagePreviewRef = React.useRef<ReturnType<typeof useImagePreview> | null>(null);
+  const projectBindingRef = React.useRef<ReturnType<typeof useProjectBinding> | null>(null);
+  const planEditingRef = React.useRef<ReturnType<typeof usePlanEditing> | null>(null);
 
   const prodRef = React.useRef<{
     clearQuote(): void;
@@ -178,16 +165,16 @@ export function StudioPanel({
           recentRoots.set(sessionId, snapshot.workspaceRoot);
         }
         if (changed) {
-          setProposal(undefined);
+          planEditingRef.current?.clearProposal();
           setEditOpen(false);
           setIssuesOpen(false);
           setReview(false);
           setActiveIdx(0);
-          setProjects([]);
+          projectBindingRef.current?.reset();
           setIssueReport(null);
           setDraftText('');
           assetResetRef.current(snapshot.plan ? snapshot.workspaceRoot : '资产');
-          setPreview(null);
+          imagePreviewRef.current?.cancelPreview();
           setAudit('');
           setScope('shot');
         }
@@ -280,7 +267,7 @@ export function StudioPanel({
         await refresh();
         return;
       }
-      setProposal(undefined);
+      planEditingRef.current?.clearProposal();
       setMessage((old) => old + ' · 本地编排未改变。到「工程与编排」点「预览图库刷新与重排」查看并采用新图。');
       panelRef.current?.scrollTo(0, 0);
     }
@@ -374,6 +361,38 @@ export function StudioPanel({
     handleSync,
     download
   } = production;
+  const imagePreview = useImagePreview({
+    call,
+    t,
+    visible,
+    workspaceRef,
+    setError,
+    resetKey: {
+      sessionId,
+      workspaceRoot: view?.workspaceRoot,
+      planRevision: plan?.revision,
+      page,
+      review,
+      activeShotId: activeShot?.id
+    }
+  });
+  imagePreviewRef.current = imagePreview;
+  const { imagePending, preview, showImage } = imagePreview;
+  const projectBinding = useProjectBinding({
+    invoke,
+    t,
+    plan,
+    clearQuote: production.clearQuote,
+    resetProduction: production.resetAll,
+    setAudit,
+    setScope,
+    setAssetReport,
+    setDraftText,
+    setMessage,
+    refresh
+  });
+  projectBindingRef.current = projectBinding;
+  const { projects, projectQuery, setProjectQuery, handleQueryProjects, handleSelectProject } = projectBinding;
   const hasPlate = activeShot?.references.some((r) => r.kind === 'blocking_plate');
   const chooseShot = (idx: number) => {
     if (dirty) {
@@ -382,9 +401,7 @@ export function StudioPanel({
       return false;
     }
     if (busy || idx < 0 || idx >= rows.length) return false;
-    imageRequest.current?.abort();
-    setImagePending(false);
-    setPreview(null);
+    imagePreviewRef.current?.cancelPreview();
     setEditOpen(false);
     setActiveIdx(idx);
     setDraftText('');
@@ -406,299 +423,65 @@ export function StudioPanel({
     void task.catch((err) => setError(err instanceof Error ? err.message : String(err)));
   };
 
-  const buildArgs = {
+  const planEditing = usePlanEditing({
+    invoke,
+    t,
+    view,
+    plan,
+    rows,
+    activeShot,
+    dirty,
+    historical,
+    busy,
+    scope,
+    setScope,
     script,
     mode,
     templateId,
-    episodeSelection: episodeInput.trim(),
-    allowMissingAssets: allowMissing,
-    outputDir: outputDirInput.trim() || undefined,
-    snippetStrategy,
     modelCode,
     aspectRatio,
     resolution,
-    maxSeconds
-  };
-  const requestKey = JSON.stringify(buildArgs);
-  const proposed =
-    proposal &&
-    plan &&
-    proposal.before === plan.revision &&
-    proposal.request === requestKey &&
-    proposal.after.workspaceRoot === plan.workspaceRoot
-      ? proposal
-      : undefined;
-  const handleBuild = async (adopt = false) => {
-    if (dirty) {
-      setError(t('dirty'));
-      return;
-    }
-    if (view?.planningVersion !== 2) {
-      setError('后端尚未更新，已停止编排。请保存工作后重启灵矩助手。');
-      return;
-    }
-    if (adopt && (!proposed || proposed.operation !== 'build_plan')) return;
-    const previewOnly = !!plan && !adopt;
-    const p = (await invoke('build_plan', {
-      ...buildArgs,
-      previewOnly,
-      expectedRevision: plan?.revision ?? null,
-      ...(adopt ? { expectedProposal: proposed!.after.revision } : {})
-    })) as ProjectPlan;
-    if (plan && previewOnly) {
-      setProposal({ operation: 'build_plan', before: plan.revision, after: p, request: requestKey });
-      return;
-    }
-    setProposal(undefined);
-    production.resetAll();
-    setActiveIdx(0);
-    setDraftText('');
-    setMessage(
-      `编排完成：共 ${p.shots.length} 段${p.episodeSelection?.length ? `（第 ${formatEpisodeSelection(p.episodeSelection)} 集）` : '（全部集数）'}`
-    );
-    if (await refresh()) {
-      setPage(pageAfterPlanAdopted());
-      panelRef.current?.scrollTo(0, 0);
-    }
-  };
-
-  const handleQueryProjects = async () => {
-    const items = (await invoke('list_projects', { name: projectQuery })) as LingjuProjectSummary[];
-    setProjects(items);
-    setMessage(`找到 ${items.length} 个手动抽项目`);
-  };
-
-  const handleSelectProject = async (p: LingjuProjectSummary) => {
-    const replacing = plan && plan.selectedProject?.id !== p.id;
-    if (
-      replacing &&
-      !window.confirm(
-        `${plan.scriptName} · ${plan.shots.length} ${t('shotTotal')} → #${p.id} ${p.name}\n${t('switchPlan')}`
-      )
-    )
-      return;
-    production.clearQuote();
-    await invoke('select_project', { projectId: p.id, ...(replacing ? { replaceRevision: plan.revision } : {}) });
-    setAudit('');
-    setScope('shot');
-    setProjects([]);
-    production.resetAll();
-    setAssetReport(null);
-    setDraftText('');
-    setMessage(`已绑定项目 #${p.id} ${p.name}`);
-    await refresh();
-  };
-
-  const handleBindRef = async (slotKey: string, refKey: string) => {
-    if (!plan || !activeShot) return;
-    if (
-      scope === 'shot' &&
-      view?.options.edits &&
-      Object.keys(view.options.edits).length &&
-      !window.confirm(`将更改 ${activeShot.id} 的「${slotKey}」并重新编排。已有手工分镜可能需要复核，继续吗？`)
-    )
-      return;
-    if (
-      scope !== 'shot' &&
-      !window.confirm(
-        `确认对${scope === 'scene' ? '当前场次' : scope === 'episode' ? '本集' : '全表'}的同名「${slotKey}」统一换图？场景会排除其他时段。`
-      )
-    )
-      return;
-    await invoke('bind_reference', {
-      revision: plan.revision,
-      shotId: activeShot.id,
-      slotKey,
-      refKey,
-      scope
-    });
-    await refresh();
-    setScope('shot');
-  };
-
-  const handleExtra = async (refKey: string, remove: boolean) => {
-    if (!plan || !activeShot || dirty || !refKey || busy) return;
-    await invoke(remove ? 'remove_extra_reference' : 'add_extra_reference', {
-      revision: plan.revision,
-      shotId: activeShot.id,
-      refKey
-    });
-    await refresh();
-  };
-
-  const handleSaveDirection = async () => {
-    if (!plan || !activeShot) return;
-    if (!directionEl.current) return;
-    const sourceVal = sourceEl.current?.value ?? activeShot.source;
-    const prefixVal = prefixEl.current?.value ?? activeShot.prefix;
-    const directionVal = editedDirection(activeShot, sourceVal, directionEl.current.value, plan.mode === 'workbench');
-    const saved = await invoke('update_direction', {
-      revision: plan.revision,
-      shotId: activeShot.id,
-      direction: directionVal,
-      prefix: prefixVal,
-      source: sourceVal
-    });
-    setDirty(false);
-    setDraftText('');
-    setView((old) =>
-      old
-        ? {
-            ...old,
-            plan: saved,
-            options: {
-              ...old.options,
-              edits: {
-                ...old.options.edits,
-                [activeShot.id]: {
-                  baseDigest: activeShot.baseDigest,
-                  direction: directionVal,
-                  prefix: prefixVal,
-                  source: sourceVal
-                }
-              }
-            }
-          }
-        : old
-    );
-    setMessage('已保存提示词修改（原文 / 前缀 / 正文）');
-  };
-
-  const handleExportIssueReport = async () => {
-    const rep = (await invoke('export_issue_report', {})) as IssueReportExport;
-    setIssueReport(rep);
-    setMessage(
-      `问题清单已导出：${rep.relativeMarkdownPath}（阻塞 ${rep.blockingShots} 段，警告 ${rep.warningShots} 段）`
-    );
-  };
-
-  React.useEffect(() => {
-    setPreview(null);
-    setImagePending(false);
-    return () => {
-      imageRequest.current?.abort();
-    };
-  }, [sessionId, view?.workspaceRoot, plan?.revision, visible, page, review, activeShot?.id]);
-  const showImage = async (ref: { localPath?: string; url?: string; label: string; slotKey?: string }) => {
-    const root = workspaceRef.current;
-    if (!root || !visible) return;
-    imageRequest.current?.abort();
-    const controller = new AbortController();
-    imageRequest.current = controller;
-    setImagePending(true);
-    try {
-      const src = await readImageSource(ref, root, call, controller.signal);
-      if (!controller.signal.aborted && imageRequest.current === controller && root === workspaceRef.current)
-        setPreview({ src, label: ref.label || ref.slotKey || t('show') });
-    } catch {
-      if (!controller.signal.aborted) setError(t('broken'));
-    } finally {
-      if (imageRequest.current === controller) setImagePending(false);
-    }
-  };
-  const prepareDraft = (all: boolean) => {
-    if (!plan || !activeShot || historical || dirty) return;
-    const text = directionDraft(plan, all ? rows.map((s) => s.id) : [activeShot.id]);
-    production.clearQuote();
-    setDraftText(text);
-    try {
-      if (fillDraft(text)) {
-        setMessage(t('draftReady'));
-        setError('');
-        return;
-      }
-    } catch {
-      /* keep manual fallback */
-    }
-    setMessage('');
-    setError(t('draftBusy'));
-  };
-  const handlePlate = async (action: 'render' | 'remove') => {
-    if (!activeShot || !plan || dirty || historical) return;
-    if (view?.options.edits && Object.keys(view.options.edits).length && !window.confirm(t('plateConfirm'))) return;
-    try {
-      await invoke('blocking_plate', { action, shotId: activeShot.id, revision: plan.revision });
-      if (await refresh()) setMessage(t('plateDone'));
-    } catch {
-      /* error shown in panel */
-    }
-  };
-
-  const handlePickOutputDir = async () => {
-    const picked = (await invoke('pick_folder')) as { path: string | null };
-    if (!picked?.path) return;
-    const root = (view?.workspaceRoot ?? '').replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
-    const full = picked.path.replaceAll('\\', '/').replace(/\/+$/, '');
-    if (full.toLowerCase() === root) {
-      setOutputDirInput('.');
-    } else if (root && full.toLowerCase().startsWith(root + '/')) {
-      setOutputDirInput(full.slice(root.length + 1));
-    } else {
-      setError('请选择工程目录内的文件夹作为成片/尾帧存储位置');
-    }
-  };
-
-  const handleUseOutputDir = async () => {
-    const res = (await invoke('ensure_output_dir', {
-      dir: outputDirInput.trim() || '匠序/成片与尾帧'
-    })) as { relativeDir: string; revision?: string };
-    setOutputDirInput(res.relativeDir);
-    setProposal(undefined);
-    if (res.revision)
-      setView((old) =>
-        old?.plan
-          ? {
-              ...old,
-              options: { ...old.options, outputDir: res.relativeDir },
-              plan: { ...old.plan, revision: res.revision! }
-            }
-          : old
-      );
-    setMessage(`已新建/确认成片与尾帧存储文件夹：${res.relativeDir}`);
-  };
-
-  const inspect = async () => {
-    setAudit('');
-    const res = await invoke('inspect_assets', { online: true });
-    const counts = (v: Record<string, number>) =>
-      `人物 ${v.character} · 场景 ${v.scene} · 物品 ${v.item} · 参考 ${v.reference}`;
-    setAudit(
-      [
-        `#${res.projectId} · 本地：${counts(res.local)}`,
-        `云端：${counts(res.cloud)}`,
-        `旧图库中已变更或不可见：${res.staleCloudCount} 项。该核对不改编排，不上传。`,
-        ...res.notes
-      ].join('\n')
-    );
-  };
-  const handleRefresh = async (adopt = false) => {
-    if (view?.planningVersion !== 2) {
-      setError('后端尚未更新，已停止刷新。请保存工作后重启灵矩助手。');
-      return;
-    }
-    if (!view?.selectedProject || !view?.plan) {
-      await refresh();
-      return;
-    }
-    try {
-      if (adopt && (!proposed || proposed.operation !== 'refresh_assets')) return;
-      const res = (await invoke('refresh_assets', {
-        revision: view.plan.revision,
-        previewOnly: !adopt,
-        acknowledgeRestore: adopt && historical,
-        ...(adopt ? { expectedProposal: proposed!.after.revision } : {})
-      })) as { cloudAssetCount: number; plan: ProjectPlan };
-      if (!adopt) {
-        setProposal({ operation: 'refresh_assets', before: view.plan.revision, after: res.plan, request: requestKey });
-        return;
-      }
-      setProposal(undefined);
-      setMessage(`已刷新云端资产（${res.cloudAssetCount} 张），镜头表已按最新资产重新编排`);
-    } catch {
-      return;
-    }
-    await refresh();
-  };
+    maxSeconds,
+    episodeInput,
+    allowMissing,
+    outputDirInput,
+    snippetStrategy,
+    setOutputDirInput,
+    clearQuote: production.clearQuote,
+    resetProduction: production.resetAll,
+    setActiveIdx,
+    setDirty,
+    setDraftText,
+    setMessage,
+    setError,
+    setView,
+    setPage,
+    refresh,
+    panelRef,
+    setAudit,
+    setIssueReport,
+    fillDraft,
+    directionEl,
+    prefixEl,
+    sourceEl
+  });
+  planEditingRef.current = planEditing;
+  const {
+    proposal,
+    proposed,
+    setProposal,
+    handleBuild,
+    handleRefresh,
+    handleBindRef,
+    handleExtra,
+    handleSaveDirection,
+    handleExportIssueReport,
+    prepareDraft,
+    handlePlate,
+    handlePickOutputDir,
+    handleUseOutputDir,
+    inspect
+  } = planEditing;
 
   const go = (target: Page) => {
     const nav = navigatePanel({ page, dirty, hasQuote: Boolean(quote), hasProposal: Boolean(proposal) }, target);
@@ -706,13 +489,11 @@ export function StudioPanel({
     for (const effect of nav.effects) {
       if (effect === 'open-edit') setEditOpen(true);
       else if (effect === 'clear-preview') {
-        imageRequest.current?.abort();
-        setPreview(null);
-        setImagePending(false);
+        imagePreviewRef.current?.cancelPreview();
       } else if (effect === 'clear-quote') {
         setError(t('quoteStale'));
         production.clearQuote();
-      } else if (effect === 'clear-proposal') setProposal(undefined);
+      } else if (effect === 'clear-proposal') planEditingRef.current?.clearProposal();
       else if (effect === 'scroll-top') panelRef.current?.scrollTo(0, 0);
     }
     if (nav.page !== page) setPage(nav.page);
@@ -1062,7 +843,7 @@ export function StudioPanel({
         download,
         section
       }),
-      preview && h(PreviewImage, { ...preview, close: () => setPreview(null), t })
+      preview && h(PreviewImage, { ...preview, close: () => imagePreviewRef.current?.cancelPreview(), t })
     )
   );
 }
