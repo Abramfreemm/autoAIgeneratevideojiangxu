@@ -1,5 +1,5 @@
 import * as React from 'react';
-import type { ProjectPlan, ShotPlan, StudioViewSnapshot, VideoJobRecord, IssueReportExport } from '../shared/types.ts';
+import type { ShotPlan, StudioViewSnapshot, VideoJobRecord, IssueReportExport } from '../shared/types.ts';
 import { STUDIO_CSS } from './styles.ts';
 import { ArchivePage } from './ArchivePage.tsx';
 import { SetupSection } from './SetupSection.tsx';
@@ -11,7 +11,8 @@ import { useArchiveBrowser } from './useArchiveBrowser.ts';
 import { useImagePreview } from './useImagePreview.ts';
 import { useProjectBinding } from './useProjectBinding.ts';
 import { usePlanEditing } from './usePlanEditing.ts';
-import { navigatePanel, pageAfterSnapshot } from './studio-machine.ts';
+import { useWorkspaceSession } from './useWorkspaceSession.ts';
+import { navigatePanel } from './studio-machine.ts';
 import { useAssetUploads } from './useAssetUploads.ts';
 import { BoardSection } from './BoardSection.tsx';
 import { DeliverySection } from './DeliverySection.tsx';
@@ -39,8 +40,6 @@ export interface StudioPanelProps {
 }
 
 const h = React.createElement;
-// Each conversation keeps its own last-viewed directory in memory. Never change the host workspace.
-const recentRoots = new Map<string, string>();
 
 export function StudioPanel({
   sessionId,
@@ -67,16 +66,9 @@ export function StudioPanel({
   const prefixEl = React.useRef<HTMLTextAreaElement>(null);
   const sourceEl = React.useRef<HTMLTextAreaElement>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
-  const [view, setView] = React.useState<StudioViewSnapshot | null>(null);
-  const [busy, setBusy] = React.useState(false);
-  const [message, setMessage] = React.useState('');
-  const [error, setError] = React.useState('');
   const [activeIdx, setActiveIdx] = React.useState(0);
   const [folderInput, setFolderInput] = React.useState('');
   const [issueReport, setIssueReport] = React.useState<IssueReportExport | null>(null);
-  const workspaceRef = React.useRef<string>('');
-  const viewSequence = React.useRef(0);
-  const requestInFlight = React.useRef(false);
 
   const assetResetRef = React.useRef<(folder: string) => void>(() => {});
   const imagePreviewRef = React.useRef<ReturnType<typeof useImagePreview> | null>(null);
@@ -118,130 +110,53 @@ export function StudioPanel({
     setAllowMissing
   } = planForm;
 
-  const invoke = React.useCallback(
-    async (action: string, args: Record<string, unknown> = {}) => {
-      if (requestInFlight.current) throw new Error('操作进行中，请稍候');
-      const readOnlySync = action === 'sync_report' && !args.downloadVideos;
-      if (dirty && !readOnlySync && !['update_direction', 'preview_local_image', 'download_videos'].includes(action)) {
-        setError(t('dirty'));
-        throw new Error(t('dirty'));
-      }
-      if (!['preview_local_image', 'download_videos'].includes(action)) prodRef.current?.clearQuote();
-      if (!['preview_local_image', 'view'].includes(action)) setMessage('');
-      requestInFlight.current = true;
-      setBusy(true);
-      setError('');
-      try {
-        const payloadArgs =
-          action === 'pick_folder'
-            ? args
-            : {
-                ...(workspaceRef.current ? { workspaceDir: workspaceRef.current } : {}),
-                ...args
-              };
-        return await call({ action, args: payloadArgs });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        setError(msg);
-        throw err;
-      } finally {
-        requestInFlight.current = false;
-        setBusy(false);
-      }
-    },
-    [call, dirty, t]
-  );
-
-  const refresh = React.useCallback(
-    async (targetPath?: string) => {
-      if (requestInFlight.current) return;
-      const sequence = ++viewSequence.current;
-      try {
-        const snapshot = (await invoke('view', targetPath ? { workspaceDir: targetPath } : {})) as StudioViewSnapshot;
-        if (sequence !== viewSequence.current) return;
-        const changed = snapshot.workspaceRoot !== workspaceRef.current;
-        if (targetPath && (visible || !recentRoots.has(sessionId))) {
-          if (recentRoots.size > 100) recentRoots.delete(recentRoots.keys().next().value!);
-          recentRoots.set(sessionId, snapshot.workspaceRoot);
-        }
-        if (changed) {
-          planEditingRef.current?.clearProposal();
-          setEditOpen(false);
-          setIssuesOpen(false);
-          setReview(false);
-          setActiveIdx(0);
-          projectBindingRef.current?.reset();
-          setIssueReport(null);
-          setDraftText('');
-          assetResetRef.current(snapshot.plan ? snapshot.workspaceRoot : '资产');
-          imagePreviewRef.current?.cancelPreview();
-          setAudit('');
-          setScope('shot');
-        }
-        if (!snapshot.plan?.shots.length) setReview(false);
-        setPage((current) => pageAfterSnapshot(current, snapshot.plan?.shots.length ?? 0, changed));
-        setView(snapshot);
-        workspaceRef.current = snapshot.workspaceRoot;
-        setFolderInput(snapshot.workspaceRoot);
-        setActiveIdx((i) => Math.min(i, Math.max(0, (snapshot.plan?.shots.length ?? 1) - 1)));
-        setDraftText('');
-        formRef.current?.applySnapshot(snapshot, changed);
-        prodRef.current?.syncView(snapshot.plan?.shots ?? [], snapshot.jobs, changed);
-        return snapshot;
-      } catch {
-        return undefined; // invoke reports the specific failure
-      }
-    },
-    [invoke, visible, sessionId]
-  );
-
-  const loadWorkspaceFolder = React.useCallback(
-    async (targetPath: string) => {
-      if (requestInFlight.current || dirty) {
-        if (dirty) setError(t('dirty'));
-        return;
-      }
-      const trimmed = targetPath.trim();
-      if (!trimmed) {
-        setError('请输入工程文件夹路径');
-        return;
-      }
-      const snapshot = await refresh(trimmed);
-      if (snapshot) {
-        if (snapshot.plan) setPage('board');
-        panelRef.current?.scrollTo(0, 0);
-        setMessage(snapshot.plan ? '' : `已载入工程文件夹（发现 ${snapshot.scripts.length} 个剧本文件）`);
-      }
-    },
-    [refresh, dirty, t]
-  );
-
-  const handlePickFolder = React.useCallback(async () => {
-    try {
-      const picked = (await invoke('pick_folder')) as { path: string | null };
-      if (picked?.path) {
-        await loadWorkspaceFolder(picked.path);
-      } else {
-        setMessage('未选择文件夹（可手动输入路径后点「载入」）');
-      }
-    } catch {
-      // error displayed by invoke
-    }
-  }, [invoke, loadWorkspaceFolder]);
-
-  React.useEffect(() => {
-    if (!visible) {
-      prodRef.current?.clearQuote();
-      return;
-    }
-    if (dirty) {
-      setError(t('dirty'));
-      return;
-    }
-    void refresh(recentRoots.get(sessionId));
-  }, [sessionId, visible]);
-
-  const plan: ProjectPlan | null = view?.plan ?? null;
+  const clearQuote = React.useCallback(() => prodRef.current?.clearQuote(), []);
+  const resetForWorkspaceChange = React.useCallback((snapshot: StudioViewSnapshot) => {
+    planEditingRef.current?.clearProposal();
+    projectBindingRef.current?.reset();
+    assetResetRef.current(snapshot.plan ? snapshot.workspaceRoot : '资产');
+    imagePreviewRef.current?.cancelPreview();
+  }, []);
+  const applySnapshot = React.useCallback((snapshot: StudioViewSnapshot, changed: boolean) => {
+    formRef.current?.applySnapshot(snapshot, changed);
+    prodRef.current?.syncView(snapshot.plan?.shots ?? [], snapshot.jobs, changed);
+  }, []);
+  const session = useWorkspaceSession({
+    sessionId,
+    visible,
+    dirty,
+    call,
+    t,
+    panelRef,
+    setPage,
+    setEditOpen,
+    setIssuesOpen,
+    setReview,
+    setActiveIdx,
+    setDraftText,
+    setIssueReport,
+    setAudit,
+    setScope,
+    setFolderInput,
+    clearQuote,
+    resetForWorkspaceChange,
+    applySnapshot
+  });
+  const {
+    view,
+    setView,
+    plan,
+    busy,
+    message,
+    setMessage,
+    error,
+    setError,
+    workspaceRef,
+    invoke,
+    refresh,
+    loadWorkspaceFolder,
+    handlePickFolder
+  } = session;
   const historical = Boolean(
     plan &&
     view?.restored?.some(
