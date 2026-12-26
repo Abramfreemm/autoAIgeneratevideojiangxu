@@ -77,13 +77,13 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.mjs",
-    "test": "node --test tests/unit/*.test.ts tests/contract/*.test.ts tests/integration/*.test.ts",
-    "test:unit": "node --test tests/unit/*.test.ts",
-    "test:contract": "node --test tests/contract/*.test.ts",
-    "test:integration": "node --test tests/integration/*.test.ts",
+    "test": "node --import ./tests/register-tsx.mjs --test tests/unit/*.test.ts tests/contract/*.test.ts tests/integration/*.test.ts",
+    "test:unit": "node --import ./tests/register-tsx.mjs --test tests/unit/*.test.ts",
+    "test:contract": "node --import ./tests/register-tsx.mjs --test tests/contract/*.test.ts",
+    "test:integration": "node --import ./tests/register-tsx.mjs --test tests/integration/*.test.ts",
     "verify": "npm run typecheck && npm run lint && npm test && npm run build",
-    "format": "prettier --write \"src/**/*.{ts,tsx}\" \"tests/**/*.ts\" \"scripts/**/*.mjs\" \"*.json\" \"*.md\" \"locale/*.json\"",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"tests/**/*.ts\" \"scripts/**/*.mjs\" \"*.json\" \"*.md\" \"locale/*.json\"",
+    "format": "prettier --write \"src/**/*.{ts,tsx}\" \"tests/**/*.{ts,mjs}\" \"scripts/**/*.mjs\" \"*.json\" \"*.md\" \"locale/*.json\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"tests/**/*.{ts,mjs}\" \"scripts/**/*.mjs\" \"*.json\" \"*.md\" \"locale/*.json\"",
     "lint": "eslint src tests scripts/*.mjs eslint.config.js --quiet"
   },
   "devDependencies": {
