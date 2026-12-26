@@ -1,5 +1,6 @@
 import { JiangxuError } from '../shared/errors.ts';
 import type { StudioService } from './service.ts';
+import { parseActionArgs } from './args.ts';
 
 export const JIANGXU_ENDPOINT = 'jiangxu.studio';
 
@@ -87,88 +88,89 @@ export function registerStudioRpc(ctx: ConnectionFetchRegistry, service: StudioS
         let value: unknown;
         switch (action) {
           case 'archive':
-            value = await service.archive(sessionId, args as unknown as import('../shared/archive.ts').ShelfQuery);
+            value = await service.archive(sessionId, parseActionArgs('archive', args));
             break;
           case 'view':
-            value = await service.getView(sessionId, args.workspaceDir as string | undefined);
+            value = await service.getView(sessionId, parseActionArgs('view', args).workspaceDir);
             break;
-          case 'list_projects':
-            value = await service.listProjects(
-              sessionId,
-              String(args.name ?? ''),
-              args.workspaceDir as string | undefined
-            );
+          case 'list_projects': {
+            const a = parseActionArgs('list_projects', args);
+            value = await service.listProjects(sessionId, a.name ?? '', a.workspaceDir);
             break;
+          }
           case 'refresh_models':
-            value = await service.refreshModels(sessionId, args.workspaceDir as string | undefined);
+            value = await service.refreshModels(sessionId, parseActionArgs('refresh_models', args).workspaceDir);
             break;
           case 'build_plan':
-            value = await service.buildPlan(sessionId, args as any);
+            value = await service.buildPlan(sessionId, parseActionArgs('build_plan', args));
             break;
           case 'bind_reference':
-            value = await service.bindReference(sessionId, args as any);
+            value = await service.bindReference(sessionId, parseActionArgs('bind_reference', args));
             break;
           case 'add_extra_reference':
-            value = await service.addExtraReference(sessionId, args as any);
+            value = await service.addExtraReference(sessionId, parseActionArgs('add_extra_reference', args));
             break;
           case 'remove_extra_reference':
-            value = await service.removeExtraReference(sessionId, args as any);
+            value = await service.removeExtraReference(sessionId, parseActionArgs('remove_extra_reference', args));
             break;
           case 'update_direction':
-            value = await service.updateDirection(sessionId, args as any);
+            value = await service.updateDirection(sessionId, parseActionArgs('update_direction', args));
             break;
           case 'quote_batch':
-            value = await service.quoteBatch(sessionId, args as any);
+            value = await service.quoteBatch(sessionId, parseActionArgs('quote_batch', args));
             break;
           case 'submit_batch':
-            value = await service.submitBatch(sessionId, args as any);
+            value = await service.submitBatch(sessionId, parseActionArgs('submit_batch', args));
             break;
           case 'sync_jobs':
-            value = await service.syncJobs(sessionId, args as any);
+            value = await service.syncJobs(sessionId, parseActionArgs('sync_jobs', args));
             break;
           case 'sync_report':
-            value = await service.syncReport(sessionId, args, request.signal);
+            value = await service.syncReport(sessionId, parseActionArgs('sync_report', args), request.signal);
             break;
           case 'download_videos':
-            value = await service.downloadVideos(sessionId, args as any, request.signal);
+            value = await service.downloadVideos(sessionId, parseActionArgs('download_videos', args), request.signal);
             break;
           case 'blocking_plate':
-            value = await service.setBlockingPlate(sessionId, args as any, request.signal);
+            value = await service.setBlockingPlate(sessionId, parseActionArgs('blocking_plate', args), request.signal);
             break;
           case 'ensure_snippet':
-            value = await service.ensureSnippet(sessionId, args as any);
+            value = await service.ensureSnippet(sessionId, parseActionArgs('ensure_snippet', args));
             break;
           case 'preview_local_image':
-            value = await service.previewLocalImage(sessionId, args as any);
+            value = await service.previewLocalImage(sessionId, parseActionArgs('preview_local_image', args));
             break;
-          case 'upload_assets_from_folder':
-            if (args.dryRun !== true && !args.expectedScanDigest)
+          case 'upload_assets_from_folder': {
+            const a = parseActionArgs('upload_assets_from_folder', args);
+            if (a.dryRun !== true && !a.expectedScanDigest) {
               throw new JiangxuError('INVALID_INPUT', '请先扫描预览当前项目的上传内容');
-            value = await service.uploadAssetFolder(sessionId, args as any);
+            }
+            value = await service.uploadAssetFolder(sessionId, a);
             break;
+          }
           case 'pick_folder':
             value = await service.pickFolder(sessionId, request.signal);
             break;
           case 'select_project':
-            value = await service.selectProject(sessionId, args as any);
+            value = await service.selectProject(sessionId, parseActionArgs('select_project', args));
             break;
           case 'export_issue_report':
-            value = await service.exportIssueReport(sessionId, args as any);
+            value = await service.exportIssueReport(sessionId, parseActionArgs('export_issue_report', args));
             break;
           case 'inspect_assets':
-            value = await service.inspectAssets(sessionId, args, request.signal);
+            value = await service.inspectAssets(sessionId, parseActionArgs('inspect_assets', args), request.signal);
             break;
           case 'refresh_assets':
-            value = await service.refreshAssets(sessionId, args as any);
+            value = await service.refreshAssets(sessionId, parseActionArgs('refresh_assets', args));
             break;
           case 'upload_single_asset':
-            value = await service.uploadSingleAsset(sessionId, args as any);
+            value = await service.uploadSingleAsset(sessionId, parseActionArgs('upload_single_asset', args));
             break;
           case 'upload_single_asset_data':
-            value = await service.uploadSingleAssetData(sessionId, args as any);
+            value = await service.uploadSingleAssetData(sessionId, parseActionArgs('upload_single_asset_data', args));
             break;
           case 'ensure_output_dir':
-            value = await service.ensureOutputDir(sessionId, args as any);
+            value = await service.ensureOutputDir(sessionId, parseActionArgs('ensure_output_dir', args));
             break;
           default:
             throw new JiangxuError('INVALID_INPUT', '未知操作');

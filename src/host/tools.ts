@@ -1,4 +1,5 @@
 import type { StudioService } from './service.ts';
+import { parseActionArgs } from './args.ts';
 
 export interface ToolRegistrationHost {
   tools: {
@@ -58,10 +59,7 @@ export function registerStudioTools(host: ToolRegistrationHost, service: StudioS
       render: (_, value) => [{ type: 'text', text: JSON.stringify(value) }]
     },
     async execute(args, exec) {
-      return service.archive(
-        exec.agent.session.header.id,
-        args as unknown as import('../shared/archive.ts').ShelfQuery
-      );
+      return service.archive(exec.agent.session.header.id, parseActionArgs('archive', args));
     }
   });
   ctx.tools.register({
@@ -77,7 +75,7 @@ export function registerStudioTools(host: ToolRegistrationHost, service: StudioS
       render: (_, value) => [{ type: 'text', text: JSON.stringify(value) }]
     },
     async execute(args, exec) {
-      const view = await service.getView(exec.agent.session.header.id, args.workspaceDir as string | undefined);
+      const view = await service.getView(exec.agent.session.header.id, parseActionArgs('view', args).workspaceDir);
       return {
         planningVersion: view.planningVersion,
         connected: view.connection.status === 'connected',
@@ -136,7 +134,7 @@ export function registerStudioTools(host: ToolRegistrationHost, service: StudioS
       render: (_, value) => [{ type: 'text', text: JSON.stringify(value) }]
     },
     async execute(args, exec) {
-      const plan = await service.buildPlan(exec.agent.session.header.id, args as any);
+      const plan = await service.buildPlan(exec.agent.session.header.id, parseActionArgs('build_plan', args));
       return {
         revision: plan.revision,
         previewOnly: args.previewOnly === true,
@@ -164,7 +162,7 @@ export function registerStudioTools(host: ToolRegistrationHost, service: StudioS
       render: (_, value) => [{ type: 'text', text: JSON.stringify(value) }]
     },
     async execute(args, exec) {
-      return service.exportIssueReport(exec.agent.session.header.id, args as any);
+      return service.exportIssueReport(exec.agent.session.header.id, parseActionArgs('export_issue_report', args));
     }
   });
 
@@ -192,7 +190,7 @@ export function registerStudioTools(host: ToolRegistrationHost, service: StudioS
       render: (_, value) => [{ type: 'text', text: JSON.stringify(value) }]
     },
     async execute(args, exec) {
-      return service.readShots(exec.agent.session.header.id, args as any);
+      return service.readShots(exec.agent.session.header.id, parseActionArgs('read_shots', args));
     }
   });
 
@@ -225,7 +223,7 @@ export function registerStudioTools(host: ToolRegistrationHost, service: StudioS
       render: (_, value) => [{ type: 'text', text: JSON.stringify(value) }]
     },
     async execute(args, exec) {
-      return service.directShots(exec.agent.session.header.id, args as any);
+      return service.directShots(exec.agent.session.header.id, parseActionArgs('direct_shots', args));
     }
   });
 
@@ -249,7 +247,7 @@ export function registerStudioTools(host: ToolRegistrationHost, service: StudioS
     async execute(args, exec) {
       const { jobs, extractedTails, errors } = await service.syncReport(
         exec.agent.session.header.id,
-        args,
+        parseActionArgs('sync_report', args),
         exec.signal
       );
       return {
@@ -288,7 +286,7 @@ export function registerStudioTools(host: ToolRegistrationHost, service: StudioS
       render: (_, value) => [{ type: 'text', text: JSON.stringify(value) }]
     },
     async execute(args, exec) {
-      return service.queuePreview(exec.agent.session.header.id, args);
+      return service.queuePreview(exec.agent.session.header.id, parseActionArgs('queue_preview', args));
     }
   });
 
@@ -311,7 +309,11 @@ export function registerStudioTools(host: ToolRegistrationHost, service: StudioS
       render: (_, value) => [{ type: 'text', text: JSON.stringify(value) }]
     },
     async execute(args, exec) {
-      const report = await service.downloadVideos(exec.agent.session.header.id, args, exec.signal);
+      const report = await service.downloadVideos(
+        exec.agent.session.header.id,
+        parseActionArgs('download_videos', args),
+        exec.signal
+      );
       return { ...report, items: report.items.slice(0, 30), omitted: Math.max(0, report.items.length - 30) };
     }
   });
@@ -336,7 +338,11 @@ export function registerStudioTools(host: ToolRegistrationHost, service: StudioS
       render: (_, value) => [{ type: 'text', text: JSON.stringify(value) }]
     },
     async execute(args, exec) {
-      return service.setBlockingPlate(exec.agent.session.header.id, args as any, exec.signal);
+      return service.setBlockingPlate(
+        exec.agent.session.header.id,
+        parseActionArgs('blocking_plate', args),
+        exec.signal
+      );
     }
   });
 
@@ -367,16 +373,17 @@ export function registerStudioTools(host: ToolRegistrationHost, service: StudioS
     },
     async execute(args, exec) {
       const sid = exec.agent.session.header.id;
-      if (args.action === 'inspect') return service.inspectAssets(sid, args, exec.signal);
+      if (args.action === 'inspect')
+        return service.inspectAssets(sid, parseActionArgs('inspect_assets', args), exec.signal);
       if (typeof args.shotId !== 'string' || typeof args.revision !== 'string' || typeof args.refKey !== 'string')
         throw new Error('需提供 shotId、revision 和 refKey');
       const p =
         args.action === 'bind'
-          ? await service.bindReference(sid, args as any)
+          ? await service.bindReference(sid, parseActionArgs('bind_reference', args))
           : args.action === 'add'
-            ? await service.addExtraReference(sid, args as any)
+            ? await service.addExtraReference(sid, parseActionArgs('add_extra_reference', args))
             : args.action === 'remove'
-              ? await service.removeExtraReference(sid, args as any)
+              ? await service.removeExtraReference(sid, parseActionArgs('remove_extra_reference', args))
               : undefined;
       if (!p) throw new Error('无效资产操作');
       return { revision: p.revision, shotId: args.shotId, issues: p.shots.find((s) => s.id === args.shotId)?.issues };
@@ -409,7 +416,10 @@ export function registerStudioTools(host: ToolRegistrationHost, service: StudioS
       render: (_, value) => [{ type: 'text', text: JSON.stringify(value) }]
     },
     async execute(args, exec) {
-      const report = await service.uploadAssetFolder(exec.agent.session.header.id, args as any);
+      const report = await service.uploadAssetFolder(
+        exec.agent.session.header.id,
+        parseActionArgs('upload_assets_from_folder', args)
+      );
       return {
         projectId: report.projectId,
         dryRun: report.dryRun,
