@@ -210,7 +210,6 @@ export async function createBatchQuote(
 
     // Rebuild ordered referenceUrls preserving upload order for local slots
     const orderedUrls: string[] = [];
-    let localIdx = 0;
     for (const ref of shot.references) {
       if (ref.url) {
         orderedUrls.push(ref.url);
@@ -222,7 +221,6 @@ export async function createBatchQuote(
         const url = digest ? uploadedUrlByDigest.get(digest)! : '';
         assertCondition(Boolean(url), 'INVALID_INPUT', `未能取得本地上传地址：${ref.slotKey}`);
         orderedUrls.push(url);
-        localIdx++;
       }
     }
     assertCondition(

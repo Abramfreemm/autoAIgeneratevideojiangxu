@@ -5,34 +5,21 @@ import type {
   LingjuProjectSummary,
   ProjectPlan,
   ShotPlan,
-  StudioViewSnapshot
+  StudioViewSnapshot,
+  IssueReportExport
 } from '../shared/types.ts';
 import { STUDIO_CSS } from './styles.ts';
 import { ArchivePage } from './ArchivePage.tsx';
-import { PlanCompare } from './PlanCompare.tsx';
 import { SetupSection } from './SetupSection.tsx';
 import { ProductionSection } from './ProductionSection.tsx';
-import { LibrarySection } from './LibrarySection.tsx';
+import { LibrarySection, type AssetReportState } from './LibrarySection.tsx';
 import { BoardSection } from './BoardSection.tsx';
 import { DeliverySection } from './DeliverySection.tsx';
 import { ARCHIVE_CSS } from './archive-styles.ts';
 import type { ShelfEntry, ShelfPage, ShelfQuery } from '../shared/archive.ts';
-import { StageCanvas } from './StageCanvas.tsx';
-import { AssetManager } from './AssetManager.tsx';
-import { ProductionQueue } from './ProductionQueue.tsx';
 import { formatEpisodeSelection } from '../shared/episodes.ts';
-import {
-  Header,
-  ProjectShelf,
-  ShotHeading,
-  ReferenceWall,
-  Notes,
-  EpisodeStrip,
-  Mark,
-  Glyph,
-  type Page
-} from './Director.tsx';
-import { ShotBrowser, BOARD_CSS } from './ShotBrowser.tsx';
+import { Header, Mark, type Page } from './Director.tsx';
+import { BOARD_CSS } from './ShotBrowser.tsx';
 import { ThumbnailProvider, THUMB_CSS } from './Thumbnails.tsx';
 import { readImageSource } from './thumb-cache.ts';
 import { LIBRARY_CSS } from './library-styles.ts';
@@ -45,12 +32,14 @@ import {
   productionState,
   selectionFor
 } from './production.ts';
-import { VideoJobs, type JobReport } from './VideoJobs.tsx';
+import type { JobReport } from './VideoJobs.tsx';
 import { PreviewImage } from './PreviewImage.tsx';
 import type { Translate } from './translations.ts';
+import type { AssetUploadReport, SingleAssetUploadResult } from '../lingju/assets.ts';
 
 export interface StudioPanelProps {
   sessionId: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- untyped host bridge payload; callers cast the result
   call: (payload: { action: string; args?: Record<string, unknown> }, signal?: AbortSignal) => Promise<any>;
   fillDraft: (text: string) => boolean;
   t: Translate;
@@ -140,7 +129,7 @@ export function StudioPanel({
   const [assetDefaultKind, setAssetDefaultKind] = React.useState<'character' | 'scene' | 'item' | 'reference'>(
     'reference'
   );
-  const [assetReport, setAssetReport] = React.useState<any>(null);
+  const [assetReport, setAssetReport] = React.useState<AssetReportState | null>(null);
   const [singleAssetFile, setSingleAssetFile] = React.useState<File | null>(null);
   const [singleAssetName, setSingleAssetName] = React.useState('');
   const [singleAssetKind, setSingleAssetKind] = React.useState<AssetKind>('character');
@@ -150,7 +139,7 @@ export function StudioPanel({
   const [outputDirInput, setOutputDirInput] = React.useState('匠序/成片与尾帧');
   const [snippetStrategy, setSnippetStrategy] = React.useState<'episode' | 'dedicated'>('episode');
   const [allowMissing, setAllowMissing] = React.useState(false);
-  const [issueReport, setIssueReport] = React.useState<any>(null);
+  const [issueReport, setIssueReport] = React.useState<IssueReportExport | null>(null);
   const workspaceRef = React.useRef<string>('');
   const viewSequence = React.useRef(0);
   const requestInFlight = React.useRef(false);
@@ -712,7 +701,7 @@ export function StudioPanel({
   };
 
   const handleExportIssueReport = async () => {
-    const rep = (await invoke('export_issue_report', {})) as any;
+    const rep = (await invoke('export_issue_report', {})) as IssueReportExport;
     setIssueReport(rep);
     setMessage(
       `问题清单已导出：${rep.relativeMarkdownPath}（阻塞 ${rep.blockingShots} 段，警告 ${rep.warningShots} 段）`
@@ -940,7 +929,7 @@ export function StudioPanel({
         kind: singleAssetKind,
         name: singleAssetName.trim() || undefined,
         projectId: view.selectedProject.id
-      })) as any;
+      })) as SingleAssetUploadResult;
       setMessage(
         `已上传补充资产：${res.name}（${res.kind}）${res.verified === false ? '；已提交，暂未在资产列表核对到' : '，已进入项目资产库'}`
       );
@@ -988,13 +977,13 @@ export function StudioPanel({
     if (
       !dryRun &&
       !window.confirm(
-        `将 ${assetReport.total} 张候选图片上传至 #${view?.selectedProject?.id} ${view?.selectedProject?.name}。来源：${assetFolder}。请确认剧名和分类，尤其不能混用国内与海外项目。`
+        `将 ${assetReport?.total ?? 0} 张候选图片上传至 #${view?.selectedProject?.id} ${view?.selectedProject?.name}。来源：${assetFolder}。请确认剧名和分类，尤其不能混用国内与海外项目。`
       )
     )
       return;
-    if (!dryRun) args.expectedScanDigest = assetReport.scanDigest;
-    const rep = (await invoke('upload_assets_from_folder', args)) as any;
-    setAssetReport({ ...rep, inputPath: assetFolder, inputKind: assetDefaultKind });
+    if (!dryRun && assetReport) args.expectedScanDigest = assetReport.scanDigest;
+    const rep = (await invoke('upload_assets_from_folder', args)) as AssetUploadReport;
+    setAssetReport({ ...rep, inputPath: assetFolder, inputKind: assetDefaultKind } as AssetReportState);
     setMessage(
       dryRun
         ? `扫描完成：共 ${rep.total} 张（尚未上传）`
@@ -1291,7 +1280,6 @@ export function StudioPanel({
         connected,
         historical,
         locked,
-        error,
         go,
         action,
         runAction,
@@ -1309,7 +1297,6 @@ export function StudioPanel({
         singleFileInputRef,
         setAssetFolder,
         setAssetDefaultKind,
-        setAssetReport,
         setSingleAssetFile,
         setSingleAssetName,
         setSingleAssetKind

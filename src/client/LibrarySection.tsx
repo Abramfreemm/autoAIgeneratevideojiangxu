@@ -4,6 +4,9 @@ import type { AssetKind, ProjectPlan, ShotPlan, StudioViewSnapshot } from '../sh
 import { AssetManager } from './AssetManager.tsx';
 import type { Page } from './Director.tsx';
 import type { Translate } from './translations.ts';
+import type { AssetUploadReport } from '../lingju/assets.ts';
+
+export type AssetReportState = AssetUploadReport & { inputPath?: string; inputKind?: string };
 
 export interface LibrarySectionProps {
   t: Translate;
@@ -16,7 +19,6 @@ export interface LibrarySectionProps {
   connected: boolean;
   historical: boolean;
   locked: boolean;
-  error: string;
   go: (target: Page) => void;
   action: (text: string, fn: () => void, disabled?: boolean) => React.ReactElement;
   section: (page: Page) => { className: string; hidden: boolean; 'aria-label': string };
@@ -28,7 +30,7 @@ export interface LibrarySectionProps {
   handleUploadAssets: (dryRun: boolean) => Promise<unknown>;
   handlePickAssetFolder: () => Promise<unknown>;
   assetFolder: string;
-  assetReport: any;
+  assetReport: AssetReportState | null;
   assetDefaultKind: 'character' | 'scene' | 'item' | 'reference';
   singleAssetFile: File | null;
   singleAssetName: string;
@@ -36,7 +38,6 @@ export interface LibrarySectionProps {
   singleFileInputRef: React.MutableRefObject<HTMLInputElement | null>;
   setAssetFolder: React.Dispatch<React.SetStateAction<string>>;
   setAssetDefaultKind: React.Dispatch<React.SetStateAction<'character' | 'scene' | 'item' | 'reference'>>;
-  setAssetReport: React.Dispatch<React.SetStateAction<any>>;
   setSingleAssetFile: React.Dispatch<React.SetStateAction<File | null>>;
   setSingleAssetName: React.Dispatch<React.SetStateAction<string>>;
   setSingleAssetKind: React.Dispatch<React.SetStateAction<AssetKind>>;
@@ -59,7 +60,6 @@ export function LibrarySection(props: LibrarySectionProps) {
     connected,
     historical,
     locked,
-    error,
     go,
     action,
     runAction,
@@ -77,7 +77,6 @@ export function LibrarySection(props: LibrarySectionProps) {
     singleFileInputRef,
     setAssetFolder,
     setAssetDefaultKind,
-    setAssetReport,
     setSingleAssetFile,
     setSingleAssetName,
     setSingleAssetKind
@@ -156,7 +155,8 @@ export function LibrarySection(props: LibrarySectionProps) {
                 {
                   className: 'jx-select',
                   value: assetDefaultKind,
-                  onChange: (e: React.ChangeEvent<HTMLSelectElement>) => setAssetDefaultKind(e.target.value as any)
+                  onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
+                    setAssetDefaultKind(e.target.value as 'character' | 'scene' | 'item' | 'reference')
                 },
                 h('option', { value: 'reference' }, '参考图'),
                 h('option', { value: 'character' }, '角色'),
@@ -270,7 +270,7 @@ export function LibrarySection(props: LibrarySectionProps) {
                 ),
                 (assetReport.items ?? [])
                   .slice(0, 12)
-                  .map((it: any) =>
+                  .map((it) =>
                     h(
                       'div',
                       { key: it.relativePath, className: 'jx-muted' },

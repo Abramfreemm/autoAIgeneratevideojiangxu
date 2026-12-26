@@ -76,7 +76,7 @@ function summary(
     successes: jobs.filter((j) => j.status === 'succeeded').length
   };
 }
-const publicEntry = ({ owner, fileHash, ...entry }: RecordMeta): ShelfEntry => entry;
+const publicEntry = ({ owner: _owner, fileHash: _fileHash, ...entry }: RecordMeta): ShelfEntry => entry;
 function receiptInfo(jobs: VideoJobRecord[], plan: ProjectPlan) {
   return jobs
     .filter((j) => j.ownerScope === plan.ownerScope && j.projectId === plan.selectedProject?.id)

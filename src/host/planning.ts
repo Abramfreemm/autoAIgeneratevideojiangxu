@@ -11,6 +11,7 @@ import { join } from 'node:path';
 
 import type {
   CatalogAsset,
+  IssueReportExport,
   LingjuProjectSummary,
   PlanOptions,
   ProjectPlan,
@@ -741,18 +742,7 @@ export class PlanningService {
     return { revision: plan.revision, saved: args.rows.map((r) => r.id) };
   }
 
-  async exportIssueReport(
-    sessionId: string,
-    args: { workspaceDir?: string } = {}
-  ): Promise<{
-    markdownPath: string;
-    jsonPath: string;
-    relativeMarkdownPath: string;
-    totalShots: number;
-    blockingShots: number;
-    warningShots: number;
-    generatedAt: string;
-  }> {
+  async exportIssueReport(sessionId: string, args: { workspaceDir?: string } = {}): Promise<IssueReportExport> {
     const workspaceRoot = await this.core.resolveWorkspaceRoot(sessionId, args.workspaceDir);
     const stored = await this.core.ownedState(await this.core.repositoryFor(workspaceRoot), workspaceRoot);
     assertCondition(stored.plan, 'INVALID_INPUT', '当前工作区尚未生成编排，请先执行“生成分镜与站位”');

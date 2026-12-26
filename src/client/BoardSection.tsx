@@ -1,6 +1,6 @@
 /* @jsxRuntime classic */
 import * as React from 'react';
-import type { ProjectPlan, ShotPlan, StudioViewSnapshot } from '../shared/types.ts';
+import type { IssueReportExport, ProjectPlan, ShotPlan, StudioViewSnapshot } from '../shared/types.ts';
 import { EpisodeStrip, Glyph, Notes, ReferenceWall, ShotHeading, type Page } from './Director.tsx';
 import { ShotBrowser } from './ShotBrowser.tsx';
 import { StageCanvas } from './StageCanvas.tsx';
@@ -34,7 +34,7 @@ export interface BoardSectionProps {
   draftText: string;
   error: string;
   hasPlate: boolean | undefined;
-  issueReport: any;
+  issueReport: IssueReportExport | null;
   editorRef: React.RefObject<HTMLDivElement>;
   directionEl: React.RefObject<HTMLTextAreaElement>;
   prefixEl: React.RefObject<HTMLTextAreaElement>;

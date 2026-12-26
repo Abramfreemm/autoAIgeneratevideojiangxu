@@ -1,3 +1,5 @@
+// DSH client slot context is untyped at this boundary.
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import * as React from 'react';
 import { StudioPanel, type StudioPanelProps } from './StudioPanel.tsx';
 import { dictionaries, type Translate } from './translations.ts';

@@ -1,3 +1,5 @@
+// DSH Cordis context is untyped at this boundary.
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { StudioService } from './service.ts';

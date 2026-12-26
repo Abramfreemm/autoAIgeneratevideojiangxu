@@ -446,6 +446,16 @@ export interface VideoJobRecord {
   updatedAt: number;
 }
 
+export interface IssueReportExport {
+  markdownPath: string;
+  jsonPath: string;
+  relativeMarkdownPath: string;
+  totalShots: number;
+  blockingShots: number;
+  warningShots: number;
+  generatedAt: string;
+}
+
 export interface StudioViewSnapshot {
   planningVersion?: 2;
   recent?: Array<{ path: string; projectId: number; script: string; shots: number }>;

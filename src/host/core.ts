@@ -243,24 +243,32 @@ export class StudioCore {
   async recoveredWorkspaces(connection: LingjuConnectionState) {
     if (connection.status !== 'connected') return [];
     try {
-      const index = JSON.parse(await readFile(join(this.dataDir, 'recovered.v1.json'), 'utf8'));
+      const index = JSON.parse(await readFile(join(this.dataDir, 'recovered.v1.json'), 'utf8')) as {
+        version?: unknown;
+        items?: unknown;
+      };
       if (index.version !== 1 || !Array.isArray(index.items)) return [];
-      return index.items
-        .filter(
-          (r: any) =>
-            r &&
-            typeof r.path === 'string' &&
-            isAbsolute(r.path) &&
-            Number.isSafeInteger(r.projectId) &&
-            typeof r.name === 'string' &&
-            r.ownerScope === this.ownerScopeFor(connection, r.projectId)
-        )
-        .map(({ path, projectId, name, restoredRevision }: any) => ({
-          path,
-          projectId,
-          name,
-          restoredRevision
-        })) as NonNullable<StudioViewSnapshot['restored']>;
+      const entries: Array<{ path: string; projectId: number; name: string; restoredRevision?: string }> = [];
+      for (const item of index.items as unknown[]) {
+        if (!item || typeof item !== 'object') continue;
+        const row = item as Record<string, unknown>;
+        if (
+          typeof row.path !== 'string' ||
+          !isAbsolute(row.path) ||
+          !Number.isSafeInteger(row.projectId) ||
+          typeof row.name !== 'string' ||
+          row.ownerScope !== this.ownerScopeFor(connection, row.projectId as number)
+        ) {
+          continue;
+        }
+        entries.push({
+          path: row.path,
+          projectId: row.projectId as number,
+          name: row.name,
+          ...(typeof row.restoredRevision === 'string' ? { restoredRevision: row.restoredRevision } : {})
+        });
+      }
+      return entries as NonNullable<StudioViewSnapshot['restored']>;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
       throw new JiangxuError('INVALID_INPUT', '恢复目录索引读取失败，请核对备份后重试');
