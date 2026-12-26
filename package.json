@@ -88,13 +88,17 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^22.19.0",
     "@types/react": "^18.3.1",
+    "@types/react-dom": "^18.3.0",
     "esbuild": "^0.25.0",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
+    "jsdom": "^31.3.0",
     "prettier": "^3.10.3",
     "react": "^18.3.1",
+    "react-dom": "^18.3.1",
     "typescript": "^5.8.2",
     "typescript-eslint": "^8.77.0"
   }
