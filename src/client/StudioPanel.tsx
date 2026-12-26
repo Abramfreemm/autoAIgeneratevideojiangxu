@@ -1,5 +1,5 @@
 import * as React from 'react';
-import type { ShotPlan, StudioViewSnapshot, VideoJobRecord, IssueReportExport } from '../shared/types.ts';
+import type { ShotPlan, StudioViewSnapshot, VideoJobRecord } from '../shared/types.ts';
 import { STUDIO_CSS } from './styles.ts';
 import { ArchivePage } from './ArchivePage.tsx';
 import { SetupSection } from './SetupSection.tsx';
@@ -12,7 +12,8 @@ import { useImagePreview } from './useImagePreview.ts';
 import { useProjectBinding } from './useProjectBinding.ts';
 import { usePlanEditing } from './usePlanEditing.ts';
 import { useWorkspaceSession } from './useWorkspaceSession.ts';
-import { navigatePanel } from './studio-machine.ts';
+import { usePanelState } from './usePanelState.ts';
+import { usePanelNavigation } from './usePanelNavigation.ts';
 import { useAssetUploads } from './useAssetUploads.ts';
 import { BoardSection } from './BoardSection.tsx';
 import { DeliverySection } from './DeliverySection.tsx';
@@ -51,24 +52,40 @@ export function StudioPanel({
   globalPanel,
   returnChat
 }: StudioPanelProps) {
-  const [editOpen, setEditOpen] = React.useState(false);
-  const [issuesOpen, setIssuesOpen] = React.useState(false);
-  const [page, setPage] = React.useState<Page>('setup');
-  const [review, setReview] = React.useState(false);
-  const [scope, setScope] = React.useState<'shot' | 'scene' | 'episode' | 'all'>('shot');
-  const [audit, setAudit] = React.useState('');
-  const editorRef = React.useRef<HTMLDivElement>(null);
-  const [shotNavigation, revealShot] = React.useReducer((n: number) => n + 1, 0);
-  const [draftText, setDraftText] = React.useState('');
-  const [dirty, setDirty] = React.useState(false);
-  const [resetEdit, setResetEdit] = React.useState(0);
-  const directionEl = React.useRef<HTMLTextAreaElement>(null);
-  const prefixEl = React.useRef<HTMLTextAreaElement>(null);
-  const sourceEl = React.useRef<HTMLTextAreaElement>(null);
-  const panelRef = React.useRef<HTMLDivElement>(null);
-  const [activeIdx, setActiveIdx] = React.useState(0);
-  const [folderInput, setFolderInput] = React.useState('');
-  const [issueReport, setIssueReport] = React.useState<IssueReportExport | null>(null);
+  const panelState = usePanelState();
+  const {
+    editOpen,
+    setEditOpen,
+    issuesOpen,
+    setIssuesOpen,
+    page,
+    setPage,
+    review,
+    setReview,
+    scope,
+    setScope,
+    audit,
+    setAudit,
+    editorRef,
+    shotNavigation,
+    revealShot,
+    draftText,
+    setDraftText,
+    dirty,
+    setDirty,
+    resetEdit,
+    setResetEdit,
+    directionEl,
+    prefixEl,
+    sourceEl,
+    panelRef,
+    activeIdx,
+    setActiveIdx,
+    folderInput,
+    setFolderInput,
+    issueReport,
+    setIssueReport
+  } = panelState;
 
   const assetResetRef = React.useRef<(folder: string) => void>(() => {});
   const imagePreviewRef = React.useRef<ReturnType<typeof useImagePreview> | null>(null);
@@ -309,21 +326,6 @@ export function StudioPanel({
   projectBindingRef.current = projectBinding;
   const { projects, projectQuery, setProjectQuery, handleQueryProjects, handleSelectProject } = projectBinding;
   const hasPlate = activeShot?.references.some((r) => r.kind === 'blocking_plate');
-  const chooseShot = (idx: number) => {
-    if (dirty) {
-      setEditOpen(true);
-      setError(t('switchUnsaved'));
-      return false;
-    }
-    if (busy || idx < 0 || idx >= rows.length) return false;
-    imagePreviewRef.current?.cancelPreview();
-    setEditOpen(false);
-    setActiveIdx(idx);
-    setDraftText('');
-    setScope('shot');
-    revealShot();
-    return true;
-  };
   React.useLayoutEffect(() => {
     if (!shotNavigation || !visible || page !== 'board') return;
     const viewport = panelRef.current,
@@ -398,21 +400,30 @@ export function StudioPanel({
     inspect
   } = planEditing;
 
-  const go = (target: Page) => {
-    const nav = navigatePanel({ page, dirty, hasQuote: Boolean(quote), hasProposal: Boolean(proposal) }, target);
-    if (nav.notice === 'dirty') setError(t('dirty'));
-    for (const effect of nav.effects) {
-      if (effect === 'open-edit') setEditOpen(true);
-      else if (effect === 'clear-preview') {
-        imagePreviewRef.current?.cancelPreview();
-      } else if (effect === 'clear-quote') {
-        setError(t('quoteStale'));
-        production.clearQuote();
-      } else if (effect === 'clear-proposal') planEditingRef.current?.clearProposal();
-      else if (effect === 'scroll-top') panelRef.current?.scrollTo(0, 0);
-    }
-    if (nav.page !== page) setPage(nav.page);
-  };
+  const { go, chooseShot, markDirty, toggleReview } = usePanelNavigation({
+    page,
+    setPage,
+    dirty,
+    hasQuote: Boolean(quote),
+    hasProposal: Boolean(proposal),
+    busy,
+    rows,
+    t,
+    setError,
+    setMessage,
+    setEditOpen,
+    setDirty,
+    setReview,
+    setActiveIdx,
+    setDraftText,
+    setScope,
+    revealShot,
+    cancelPreview: () => imagePreviewRef.current?.cancelPreview(),
+    clearQuote: production.clearQuote,
+    clearProposal: () => planEditingRef.current?.clearProposal(),
+    panelRef
+  });
+
   const archiveBrowser = useArchiveBrowser({
     call,
     invoke,
@@ -477,13 +488,6 @@ export function StudioPanel({
       },
       text
     );
-  const markDirty = () => {
-    setDirty(true);
-    production.clearQuote();
-    setDraftText('');
-    setMessage('');
-  };
-
   return h(
     ThumbnailProvider,
     { workspace: view.workspaceRoot, revision: plan?.revision ?? '', visible, call, lang },
@@ -503,13 +507,7 @@ export function StudioPanel({
         success: state.succeeded.size,
         ready: state.available.length,
         refresh: () => void refresh(),
-        setReview: (on: boolean) => {
-          production.clearQuote();
-          setMessage('');
-          setError('');
-          setReview(on);
-          go('board');
-        }
+        setReview: toggleReview
       }),
       imagePending && h('div', { role: 'status', className: 'jx-loading' }, h('span', null, t('imageLoading'))),
       !review && message && h('div', { role: 'status', className: 'jx-note' }, message),
