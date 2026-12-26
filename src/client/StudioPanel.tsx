@@ -15,7 +15,7 @@ import { LibrarySection } from './LibrarySection.tsx';
 import { useProductionFlow } from './useProductionFlow.ts';
 import { usePlanForm } from './usePlanForm.ts';
 import { useArchiveBrowser } from './useArchiveBrowser.ts';
-import { navigatePanel, pageAfterArchiveOpen, pageAfterPlanAdopted, pageAfterSnapshot } from './studio-machine.ts';
+import { navigatePanel, pageAfterPlanAdopted, pageAfterSnapshot } from './studio-machine.ts';
 import { useAssetUploads } from './useAssetUploads.ts';
 import { BoardSection } from './BoardSection.tsx';
 import { DeliverySection } from './DeliverySection.tsx';
