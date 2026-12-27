@@ -109,6 +109,7 @@ stateDiagram-v2
 
 ## 5. 测试
 
-- 面板状态机：`tests/unit/studio-machine.test.ts`
-- 面板/生产区/设置区/镜头表组件：`tests/unit/sections.test.ts`、`production-flow.test.ts`、`setup-section.test.ts`、`board-section.test.ts`
+- 面板状态机：`tests/unit/studio-machine.test.ts`、`tests/unit/panel-navigation.test.ts`
+- 面板/生产区/设置区/镜头表/成片区组件：`tests/unit/sections.test.ts`、`production-flow.test.ts`、`setup-section.test.ts`、`board-section.test.ts`、`delivery-section.test.ts`
+- 客户端 hook：`tests/unit/workspace-session.test.ts`、`plan-editing.test.ts`、`archive-browser.test.ts`、`image-preview.test.ts`、`project-binding.test.ts`、`asset-uploads.test.ts`、`plan-form.test.ts`
 - 生产任务与队列：`tests/unit/production.test.ts`、`tests/unit/production-queue.test.ts`
