@@ -17,6 +17,7 @@ import { assertCondition, JiangxuError } from '../shared/errors.ts';
 import { extractScriptLinesFromBuffer, runBlockingPreplan } from '../blocking/index.ts';
 import { matchAssetSlot, normalizePlaceKey, scanLocalAssets } from './asset-matcher.ts';
 import { segmentSceneWithDP } from './segmenter.ts';
+import { RHYTHM } from './rhythm.ts';
 import { flashVariants, scopedItemNames, isFlashAsset } from './scope-label.ts';
 import { planRevision } from './plan-revision.ts';
 import { segmentOccupants, openingState } from '../blocking/flashback.ts';
@@ -112,6 +113,8 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
     options.maxSeconds ??
     (options.mode === 'workbench' ? Math.min(43, modelMaxDuration - 2) : Math.min(12, modelMaxDuration));
   const effectiveCap = Math.max(4, Math.min(requestedCap, modelMaxDuration));
+  // Directing rhythm rules: each shot is 1.5–5s (never over 6s), regardless of how long the model could run.
+  const shotCap = Math.min(effectiveCap, RHYTHM.maxShotSeconds);
 
   // Group blocking stages by scene
   const stagesByScene = new Map<string, typeof blocking.stages>();
@@ -144,7 +147,7 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
             })
           }))
         : sceneStages;
-    const groups = segmentSceneWithDP(localizedStages, effectiveCap);
+    const groups = segmentSceneWithDP(localizedStages, shotCap);
     const placeKey = normalizePlaceKey(firstStage.place);
     const characterMemory = new Map<string, CatalogAsset>();
 
@@ -396,11 +399,11 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
           message: '该段存在待修站位：请检查“读本复核”或工程“校订.json”，修正后重新编排'
         });
       }
-      if (group.estimatedSeconds > effectiveCap) {
+      if (group.estimatedSeconds > shotCap) {
         issues.push({
           code: 'BEAT_TOO_LONG',
           severity: 'error',
-          message: `单句估算时长 ${group.estimatedSeconds}s 超出上限 ${effectiveCap}s：请缩短该句或提高“单段上限”`
+          message: `单句估算时长 ${group.estimatedSeconds}s 超出节奏上限 ${shotCap}s（目标 3–4 秒，最长不超过 6 秒）：请缩短该句或提高“单段上限”`
         });
       }
 
@@ -424,16 +427,10 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
         amount: 1
       };
 
-      const durationLadder =
-        options.mode === 'workbench' && modelMaxDuration >= 45
-          ? group.estimatedSeconds <= 28
-            ? [30, 45]
-            : [45]
-          : undefined;
-
-      // First compile with provisional modelCode to measure prompt length
+      // First compile with provisional modelCode to measure prompt length.
+      // No 30/45s ladder: rhythm rules keep every shot to 1.5–5s and pick the shortest supported model duration.
       const provisionalModelCode = desiredProfile.modelCode ?? preferredModel?.modelCode ?? '';
-      const provisionalDuration = durationLadder?.[0] ?? Math.ceil(group.estimatedSeconds);
+      const provisionalDuration = Math.max(RHYTHM.minShotSeconds, Math.ceil(group.estimatedSeconds));
       const provisionalPrompt = compileShotPrompt({
         mode: options.mode,
         template,
@@ -454,8 +451,7 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
         group.estimatedSeconds,
         references.length,
         provisionalPrompt.prompt.length,
-        desiredProfile,
-        durationLadder
+        desiredProfile
       );
 
       if (modelPool.length > 0 && !resolvedModel) {
@@ -470,6 +466,13 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
       const finalModelName = resolvedModel?.model.name ?? (modelPool.length ? '无匹配模型' : '待联网获取模型');
       const finalDuration = resolvedModel?.duration ?? provisionalDuration;
       const finalParams = resolvedModel?.params ?? {};
+      if (finalDuration > RHYTHM.hardMaxShotSeconds) {
+        issues.push({
+          code: 'RHYTHM_TOO_SLOW',
+          severity: 'warning',
+          message: `该模型最短时长 ${finalDuration}s 超过节奏上限 ${RHYTHM.hardMaxShotSeconds}s：请更换支持更短时长的模型以保持紧凑节奏`
+        });
+      }
 
       const compiled = compileShotPrompt({
         mode: options.mode,

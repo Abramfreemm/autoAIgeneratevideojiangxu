@@ -112,7 +112,9 @@ test('overseas template prints faithful script lines with English OS dialogue an
   });
 
   assert.ok(out.prefix.includes('短剧分镜，9:16竖屏'));
-  assert.ok(out.prefix.includes('单镜头最长不超过3秒'));
+  assert.ok(out.prefix.includes('单镜时长：1.5–5 秒'));
+  assert.ok(out.prefix.includes('禁止连续 3 个以上相同景别'));
+  assert.ok(out.prefix.includes('禁止无必要慢动作、长静止和空镜填充'));
   assert.ok(out.prefix.includes('@图1为格雷人物形象参考'));
   assert.ok(out.prefix.includes('@图2为穹顶赛场场景参考'));
   assert.ok(out.prefix.includes('角色嘴部必须闭合'));

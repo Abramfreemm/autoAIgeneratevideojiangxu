@@ -103,7 +103,20 @@ test('DP segmenter preserves all dialogue text and splits long sequences cleanly
   const preplan = runBlockingPreplan(script, { lead: '甲', main: ['甲', '乙'] });
   const groups = segmentSceneWithDP(preplan.stages, 8);
   assert.ok(groups.length >= 1);
-  const combined = groups.flatMap((g) => g.units.map((u) => u.text)).join('');
-  assert.equal(combined, preplan.stages[0]!.body.map(([, t]) => t).join(''));
+  const stripSpeaker = (text: string) => text.replace(/^△?[^\s△▲：:]{1,30}[：:]/, '');
+  const combined = groups.flatMap((g) => g.units.map((u) => stripSpeaker(u.text))).join('');
+  assert.equal(combined, preplan.stages[0]!.body.map(([, t]) => stripSpeaker(t)).join(''));
   assert.ok(estimateLineSeconds('甲：你好') > 0);
+  // Rhythm rules: every shot is 1.5–5s, at most 1 action + 1 dialogue, dialogue lines ≤ 18 chars.
+  for (const group of groups) {
+    assert.ok(group.estimatedSeconds <= 5, `shot too long: ${group.estimatedSeconds}s`);
+    assert.ok(group.estimatedSeconds >= 1.5 || group.units.length > 1);
+    const dialogues = group.units.filter((u) => /^[^△▲：:]{1,30}[：:]/.test(u.text));
+    const actions = group.units.filter((u) => !/^[^△▲：:]{1,30}[：:]/.test(u.text));
+    assert.ok(dialogues.length <= 1, 'at most one dialogue line per shot');
+    assert.ok(actions.length <= 1, 'at most one action line per shot');
+    for (const dialogue of dialogues) {
+      assert.ok(Array.from(stripSpeaker(dialogue.text).replace(/[\s\p{P}△▲]/gu, '')).length <= 18);
+    }
+  }
 });

@@ -1,5 +1,6 @@
 import type { ActorPosition, PromptTemplate, ResolvedReference, ScriptBeat } from '../shared/types.ts';
 import { isDialogueText } from './bilingual.ts';
+import { chooseShotSize, type CameraMove, type ShotSize } from './rhythm.ts';
 
 function toChineseNumeral(n: number): string {
   const digits = '零一二三四五六七八九';
@@ -52,25 +53,27 @@ function cleanActionText(text: string): string {
     .trim();
 }
 
-function inferShotSizeAndCamera(cue: string, action: string, dialogue: string): { size: string; camera: string } {
+function inferShotSizeAndCamera(
+  cue: string,
+  action: string,
+  dialogue: string
+): { size: ShotSize; detail?: string; camera: CameraMove } {
   const text = `${cue} ${action} ${dialogue}`;
   if (/(?:特写|细节)/.test(cue) || /手指|指节|手部/.test(action)) {
     return {
-      size: /手|指/.test(action) ? '特写（手部）' : '特写',
+      size: '特写',
+      detail: /手|指/.test(action) ? '手部' : undefined,
       camera: '固定镜头'
     };
   }
-  if (/手持跟拍|镜头跟随|跟移/.test(cue) || /(?:奔跑|穿过|推开|冲|追|逃|转身离开|踉跄)/.test(action)) {
-    return {
-      size: '中景',
-      camera: /(?:拉|拽|穿过|跑|冲|追)/.test(action) ? '手持跟拍' : '镜头跟随'
-    };
+  if (/手持跟拍|镜头跟随|跟移|轻微跟/.test(cue) || /(?:奔跑|穿过|推开|冲|追|逃|转身离开|踉跄)/.test(action)) {
+    return { size: '中景', camera: '轻微跟' };
   }
   if (/低角度|仰拍/.test(text) || /(?:高台|抬头|仰头|走上)/.test(action)) {
-    return { size: '中近景', camera: '低角度仰拍' };
+    return { size: '中近景', camera: '极慢推' };
   }
   if (dialogue) {
-    return { size: '近景', camera: '正反打' };
+    return { size: '近景', camera: '固定镜头' };
   }
   return { size: '中景', camera: '固定镜头' };
 }
@@ -105,10 +108,14 @@ export function formatOverseasShotTable(beats: ScriptBeat[]): string {
     }
     rows.push({ action: cleanActionText(beat.text), dialogue: '无', cue: beat.cue });
   }
+  const sizeHistory: ShotSize[] = [];
   return rows
     .map((row, idx) => {
-      const { size, camera } = inferShotSizeAndCamera(row.cue, row.action, row.dialogue === '无' ? '' : row.dialogue);
-      return `${idx + 1}\t${size}\t${camera}\t${row.action || '—'}\t${row.dialogue || '无'}`;
+      const inferred = inferShotSizeAndCamera(row.cue, row.action, row.dialogue === '无' ? '' : row.dialogue);
+      const size = chooseShotSize(inferred.size, sizeHistory);
+      sizeHistory.push(size);
+      const sizeLabel = inferred.detail ? `${size}（${inferred.detail}）` : size;
+      return `${idx + 1}\t${sizeLabel}\t${inferred.camera}\t${row.action || '—'}\t${row.dialogue || '无'}`;
     })
     .join('\n');
 }

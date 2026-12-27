@@ -286,13 +286,28 @@ test('普通阵型与手工调度隔离，下午内外场次保留；编号闪�
     cloudAssets: imgs,
     options: { script, mode: 'workbench', maxSeconds: 45, templateId: 'realistic-cn-vertical' }
   });
+  // Rhythm rules split the scene into short shots; flashback references stay on their own shots.
+  const openShot = plan.shots.find((s) => s.source.startsWith('△ 青禾睁开眼睛'))!;
   assert.deepEqual(
-    plan.shots[0]!.references.map((r) => r.slotKey),
-    ['人物·青禾', '人物·青禾（闪回1）', '人物·青禾（闪回2）', '人物·书生（闪回2）', '场景·渡口']
+    openShot.references.map((r) => r.slotKey),
+    ['人物·青禾', '场景·渡口']
   );
-  assert.deepEqual(plan.shots[0]?.voiceOnly, ['信使']);
-  assert.equal(plan.shots[0]!.source, lines.slice(2).join('\n'));
-  assert.ok(plan.shots[0]!.prefix.includes('仅用于闪回2'));
+  const flash1Shot = plan.shots.find((s) => s.source.includes('【闪切1】'))!;
+  assert.deepEqual(
+    flash1Shot.references.map((r) => r.slotKey),
+    ['人物·青禾（闪回1）', '场景·渡口']
+  );
+  const flash2Shot = plan.shots.find((s) => s.source.includes('【闪回2】'))!;
+  assert.deepEqual(
+    flash2Shot.references.map((r) => r.slotKey),
+    ['人物·青禾（闪回2）', '人物·书生（闪回2）', '场景·渡口']
+  );
+  assert.ok(flash2Shot.prefix.includes('仅用于闪回2'));
+  const voiceShot = plan.shots.find((s) => s.source.includes('信使（VO）'))!;
+  assert.deepEqual(voiceShot.voiceOnly, ['信使']);
+  for (const item of plan.shots) {
+    assert.ok(item.estimatedSeconds <= 5, `shot too long: ${item.estimatedSeconds}s`);
+  }
   const split = await buildProjectPlan({
     workspaceRoot: root,
     ownerScope: 'local',

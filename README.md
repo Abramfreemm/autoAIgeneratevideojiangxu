@@ -31,7 +31,7 @@
 
 ## 目录结构
 
-详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)、[docs/STATE_MACHINE.md](docs/STATE_MACHINE.md) 与 [docs/API_CONTRACT.md](docs/API_CONTRACT.md)。
+详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)、[docs/STATE_MACHINE.md](docs/STATE_MACHINE.md)、[docs/RHYTHM.md](docs/RHYTHM.md)（镜头节奏规则）与 [docs/API_CONTRACT.md](docs/API_CONTRACT.md)。
 
 ## 开发与构建
 

@@ -256,7 +256,15 @@ test('end-to-end workbench pipeline: plan -> quote -> submit -> sync with fake L
       maxSeconds: 30
     });
 
-    assert.equal(plan.shots.length, 1);
+    // Rhythm rules: the 3-line scene (1 action + 2 dialogue lines) becomes two tight shots.
+    assert.equal(plan.shots.length, 2);
+    for (const item of plan.shots) {
+      assert.ok(item.estimatedSeconds <= 5, `shot too long: ${item.estimatedSeconds}s`);
+      assert.ok(item.duration <= 6, `model duration too long: ${item.duration}s`);
+      const dialogues = item.beats.filter((b) => /^[^△▲：:]{1,30}[：:]/.test(b.text));
+      const actions = item.beats.filter((b) => !/^[^△▲：:]{1,30}[：:]/.test(b.text));
+      assert.ok(dialogues.length <= 1 && actions.length <= 1);
+    }
     const shot = plan.shots[0]!;
     assert.equal(shot.issues.length, 0, `Unexpected issues: ${JSON.stringify(shot.issues)}`);
     assert.equal(shot.modelCode, 'happywan-mv');
@@ -269,7 +277,7 @@ test('end-to-end workbench pipeline: plan -> quote -> submit -> sync with fake L
     assert.equal((await service.getView('sess-1')).plan?.revision, plan.revision);
     // The project shelf exposes only summaries for the active account, never the full script or image URLs.
     const shelf = (await service.getView('sess-1', dataDir)).recent;
-    assert.deepEqual(shelf, [{ path: workspace, projectId: 9594, script: '剧本.txt', shots: 1 }]);
+    assert.deepEqual(shelf, [{ path: workspace, projectId: 9594, script: '剧本.txt', shots: 2 }]);
     assert.deepEqual((await service.getView('sess-1', workspace)).recent, []);
     // Restored workspace must be reviewed even if the user edits text or a new session opens.
     await writeFile(
