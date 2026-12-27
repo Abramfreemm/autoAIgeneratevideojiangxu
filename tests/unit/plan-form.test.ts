@@ -76,7 +76,7 @@ test('编排表单 hook：从快照回填选项，切换工作区时恢复默认
   assert.equal(api.mode, 'workbench');
   assert.equal(api.aspectRatio, '9:16');
   assert.equal(api.resolution, '480p');
-  assert.equal(api.maxSeconds, 45);
+  assert.equal(api.maxSeconds, 5);
   assert.equal(api.modelCode, '');
   assert.equal(api.outputDirInput, '匠序/成片与尾帧');
 

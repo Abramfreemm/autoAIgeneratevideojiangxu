@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { RHYTHM } from '../core/rhythm.ts';
 import type { StudioViewSnapshot } from '../shared/types.ts';
 import { formatEpisodeSelection } from '../shared/episodes.ts';
 
@@ -14,7 +15,7 @@ export function usePlanForm() {
   const [modelCode, setModelCode] = React.useState('');
   const [aspectRatio, setAspectRatio] = React.useState('9:16');
   const [resolution, setResolution] = React.useState('480p');
-  const [maxSeconds, setMaxSeconds] = React.useState(45);
+  const [maxSeconds, setMaxSeconds] = React.useState<number>(RHYTHM.maxShotSeconds);
   const [episodeInput, setEpisodeInput] = React.useState('');
   const [outputDirInput, setOutputDirInput] = React.useState('匠序/成片与尾帧');
   const [snippetStrategy, setSnippetStrategy] = React.useState<'episode' | 'dedicated'>('episode');
@@ -30,7 +31,7 @@ export function usePlanForm() {
       setTemplateId(snapshot.templates[0]?.id ?? '');
       setMode('workbench');
       setAspectRatio('9:16');
-      setMaxSeconds(45);
+      setMaxSeconds(RHYTHM.maxShotSeconds);
       setResolution('480p');
       setModelCode('');
     }

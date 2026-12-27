@@ -156,3 +156,25 @@ test('节奏规则：两套内置模板正文都包含完整节奏硬性规则',
     assert.ok(!template.body.includes('单镜头最长不超过3秒'));
   }
 });
+
+test('节奏规则：镜头提示词写明该镜时长对应的原文与字数适配', async () => {
+  const template = (await PromptTemplateRegistry.loadDefault()).get('realistic-cn-vertical');
+  const out = compileShotPrompt({
+    mode: 'workbench',
+    template,
+    modelCode: 'happywan-mv',
+    heading: '1-1 客厅 内 夜',
+    duration: 4,
+    references: [],
+    positions: {},
+    voiceOnly: [],
+    source: '甲：我们走吧。',
+    beats: [{ line: 1, startSec: 0, endSec: 1.5, cue: '近景，固定镜头，说完即切', text: '甲：我们走吧。' }],
+    hasPreviousInScene: false
+  });
+  assert.ok(out.prefix.includes('本镜节奏：4 秒对应原文约 5 字（约 12 字/秒）'));
+  assert.ok(out.prefix.includes('只演 1 个主要动作 + 最多 1 句台词'));
+  assert.ok(out.prefix.includes('不补空镜、不慢放、不长静止'));
+  // The rhythm line is guidance only; the spoken source stays unchanged.
+  assert.equal(out.direction, '甲：我们走吧。');
+});

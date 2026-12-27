@@ -324,6 +324,13 @@ export const APPLE_CSS = `
   .jx-root .jx-path-row .jx-btn { flex:1 1 auto; }
 }
 
+
+.jx-root .jx-rhythm-field { display:grid; gap:6px; min-width:0; }
+.jx-root .jx-rhythm-label { font-size:12px; font-weight:500; color:var(--jx-low); }
+.jx-root .jx-rhythm-auto { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; padding:9px 12px; border-radius:10px; background:color-mix(in srgb, var(--jx-accent) 7%, var(--jx-surface)); }
+.jx-root .jx-rhythm-auto strong { font-size:13px; font-weight:600; color:var(--jx-accent-text); white-space:nowrap; }
+.jx-root .jx-rhythm-auto small { font-size:11.5px; line-height:1.55; color:var(--jx-low); }
+
 /* Contrast refinements for small colored labels and filled primary buttons. */
 .jx-root .jx-shot-flags [data-status] { color: var(--jx-ink); }
 .jx-root .jx-shot-flags [data-status=ready]::before { background: var(--jx-accent); }

@@ -1,3 +1,5 @@
+import { RHYTHM } from '../core/rhythm.ts';
+
 export interface JiangxuConfig {
   /** Optional FFmpeg executable absolute path for tail-frame extraction */
   ffmpegPath?: string;
@@ -18,7 +20,7 @@ export interface JiangxuConfig {
 export const DEFAULT_CONFIG: Required<
   Pick<JiangxuConfig, 'defaultMaxSeconds' | 'defaultResolution' | 'defaultAspectRatio' | 'defaultTemplateId'>
 > = {
-  defaultMaxSeconds: 45,
+  defaultMaxSeconds: RHYTHM.maxShotSeconds,
   defaultResolution: '480p',
   defaultAspectRatio: '9:16',
   defaultTemplateId: 'realistic-cn-vertical'

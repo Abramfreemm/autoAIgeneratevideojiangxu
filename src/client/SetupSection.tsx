@@ -101,7 +101,6 @@ export function SetupSection(props: SetupSectionProps) {
     historical,
     inspect,
     loadWorkspaceFolder,
-    maxSeconds,
     mode,
     modelCode,
     outputDirInput,
@@ -123,7 +122,6 @@ export function SetupSection(props: SetupSectionProps) {
     setAspectRatio,
     setEpisodeInput,
     setFolderInput,
-    setMaxSeconds,
     setMode,
     setModelCode,
     setOutputDirInput,
@@ -640,17 +638,19 @@ export function SetupSection(props: SetupSectionProps) {
           )
         ),
         h(
-          'label',
-          null,
-          '单段上限 ',
-          h('input', {
-            className: 'jx-input',
-            type: 'number',
-            min: 4,
-            max: 45,
-            value: maxSeconds,
-            onChange: (e: React.ChangeEvent<HTMLInputElement>) => setMaxSeconds(Number(e.target.value) || 45)
-          })
+          'div',
+          { className: 'jx-rhythm-field' },
+          h('span', { className: 'jx-rhythm-label' }, '时长节奏'),
+          h(
+            'div',
+            { className: 'jx-rhythm-auto' },
+            h('strong', null, '自动适配'),
+            h(
+              'small',
+              null,
+              '按每镜原文约 12 字/秒计算，单镜 1.5–5 秒（平均 3–4 秒，最长 6 秒），并自动对齐模型支持的时长档位'
+            )
+          )
         )
       ),
       h(

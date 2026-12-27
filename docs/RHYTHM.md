@@ -21,10 +21,16 @@
 | --- | --- |
 | `src/core/rhythm.ts` | 规则常量、规则文本 `RHYTHM_PROMPT_RULES`、按 12 字/秒的时长估算、景别轮换 `chooseShotSize` |
 | `src/core/segmenter.ts` | `estimateLineSeconds` 按 12 字/秒并限制 1.5–5 秒；超长台词按标点拆成 ≤18 字（目标 12 字，保留说话人前缀）；超长动作按镜头上限拆分；DP 强制每镜最多 1 动作 + 1 台词且总时长 ≤5 秒；节拍 cue 给出单一运镜和轮换景别 |
-| `src/core/planner.ts` | `shotCap = min(单段上限, 5)`；移除 30/45 秒时长档位，选用满足估算的最短模型时长；模型最短时长超过 6 秒时给出 `RHYTHM_TOO_SLOW` 警告 |
+| `src/core/planner.ts` | `shotCap = min(单段上限, 5)`；移除固定 30/45 秒时长档位，每镜按估算秒数自动选用满足它的最短模型时长档位；模型最短时长超过 6 秒时给出 `RHYTHM_TOO_SLOW` 警告 |
 | `src/core/prompt-compiler.ts` | 海外分镜表景别轮换（不三连同景别），运镜仅 固定镜头 / 极慢推 / 轻微跟 |
 | `src/core/templates.ts`、`templates/prompts.json` | 内置模板正文包含完整节奏硬性规则，AI 生成视频时直接受约束 |
 | `tests/unit/rhythm.test.ts` | 覆盖 12 字/秒估算、长台词拆分、单镜动作/台词限制、景别轮换、运镜白名单、模板规则文本 |
+
+## 视频生成时长自动适配
+
+- 每个镜头的生成时长由该镜原文自动计算：按约 12 字/秒估算，再对齐所选模型支持的时长档位（取满足估算的最短档，如 2/3/4/5 秒），不再固定 30 秒或 45 秒。
+- `options.maxSeconds` 只作为兼容输入保留，实际封顶仍是 5 秒；默认值已改为 5（`src/host/config.ts`、`src/client/usePlanForm.ts`），界面中的「单段上限」输入已移除，改为只读的「时长节奏 · 自动适配」说明。
+- 每镜提示词前缀会写明「本镜节奏：X 秒对应原文约 N 字（约 12 字/秒）；只演 1 个主要动作 + 最多 1 句台词，实时速度，不补空镜、不慢放、不长静止」，让 AI 按该镜实际时长安排表演。
 
 ## 生效方式
 
