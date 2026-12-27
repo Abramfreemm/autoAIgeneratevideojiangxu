@@ -124,12 +124,13 @@ export const APPLE_CSS = `
 .jx-root .jx-slate-name h3 { color: var(--jx-ink); font-size: clamp(18px, 1.6cqi, 24px); font-weight: 650; letter-spacing: -0.02em; }
 .jx-root .jx-slate-name h3 em { background: color-mix(in srgb, var(--jx-ink) 6%, transparent); color: var(--jx-low); border-radius: 6px; font-size: 11.5px; font-weight: 500; }
 .jx-root .jx-slate-name > span { color: var(--jx-low); font-size: 12.5px; }
-.jx-root .jx-state { border-radius: 999px; font-size: 12px; font-weight: 600; padding: 4px 2px; background: transparent; color: var(--jx-ink); }
-.jx-root .jx-state::before { background: var(--jx-amber); }
-.jx-root .jx-state[data-tone=active]::before { background: var(--jx-blue); }
-.jx-root .jx-state[data-tone=ok]::before { background: var(--jx-accent); }
-.jx-root .jx-state[data-tone=error]::before { background: var(--jx-red); }
-.jx-root .jx-state[data-tone=wait]::before { background: var(--jx-purple); }
+.jx-root .jx-state { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; font-size: 12px; font-weight: 600; padding: 4px 12px; background: color-mix(in srgb, var(--state-tone, var(--jx-amber)) 15%, var(--jx-surface)); color: color-mix(in srgb, var(--state-tone, var(--jx-amber)) 68%, var(--jx-ink)); }
+.jx-root .jx-state::before { background: var(--state-tone, var(--jx-amber)); }
+.jx-root .jx-state[data-tone=active] { --state-tone: var(--jx-blue); }
+.jx-root .jx-state[data-tone=ok] { --state-tone: var(--jx-accent); }
+.jx-root .jx-state[data-tone=error] { --state-tone: var(--jx-red); }
+.jx-root .jx-state[data-tone=wait] { --state-tone: var(--jx-purple); }
+.jx-root .jx-state[data-tone=warn] { --state-tone: var(--jx-amber); }
 .jx-root .jx-steppers button { border: 0; border-radius: 10px; width: 34px; background: color-mix(in srgb, var(--jx-ink) 6%, transparent); color: var(--jx-ink); }
 .jx-root .jx-steppers button:hover:not(:disabled) { background: var(--jx-accent); color: #fff; }
 
@@ -144,7 +145,6 @@ export const APPLE_CSS = `
 .jx-root .jx-shot-meta strong { font-weight: 650; }
 .jx-root .jx-shot-meta b { font-weight: 500; }
 .jx-root .jx-shot-locate { border-radius: 999px; background: var(--jx-soft); padding: 0 10px; }
-.jx-root .jx-shot-flags [data-status] { border-radius: 999px; padding: 2px 0; font-weight: 500; background: transparent; }
 .jx-root .jx-monitor { border-radius: 20px; box-shadow: 0 18px 50px color-mix(in srgb, #000 30%, transparent); }
 .jx-root .jx-monitor header { background: color-mix(in srgb, var(--jx-dusk) 86%, transparent); border-bottom: 1px solid color-mix(in srgb, #fff 8%, transparent); }
 .jx-root .jx-monitor footer { border-top: 1px solid color-mix(in srgb, #fff 6%, transparent); }
@@ -331,15 +331,26 @@ export const APPLE_CSS = `
 .jx-root .jx-rhythm-auto strong { font-size:13px; font-weight:600; color:var(--jx-accent-text); white-space:nowrap; }
 .jx-root .jx-rhythm-auto small { font-size:11.5px; line-height:1.55; color:var(--jx-low); }
 
-/* Contrast refinements for small colored labels and filled primary buttons. */
-.jx-root .jx-shot-flags [data-status] { color: var(--jx-ink); }
-.jx-root .jx-shot-flags [data-status=ready]::before { background: var(--jx-accent); }
-.jx-root .jx-shot-flags [data-status=running]::before { background: var(--jx-blue); }
-.jx-root .jx-shot-flags [data-status=tail]::before { background: var(--jx-purple); }
-.jx-root .jx-shot-flags :is([data-status=blocked], [data-status=failed])::before { background: var(--jx-red); }
-.jx-root .jx-shot-flags :is([data-status=unknown], [data-status=warning], [data-status=model])::before { background: var(--jx-amber); }
-.jx-root .jx-shot-flags [data-status=done] { color: var(--jx-accent-text); }
-.jx-root .jx-head-action.jx-show, .jx-root .jx-btn.jx-btn-primary, .jx-root .jx-dock .jx-btn, .jx-root .jx-jobs-line .jx-btn, .jx-root .jx-quote .jx-btn-primary { background: color-mix(in srgb, var(--jx-accent) 84%, #000); }
+/* Shot status badges: colored, high-contrast pills so awaiting-tail-frame shots stay obvious. */
+.jx-root .jx-shot-flags [data-status], .jx-root .jx-shot-summary-item { display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 600; background: color-mix(in srgb, var(--jx-status-tone, var(--jx-low)) 14%, var(--jx-surface)); color: color-mix(in srgb, var(--jx-status-tone, var(--jx-low)) 68%, var(--jx-ink)); }
+.jx-root .jx-shot-flags [data-status]::before { background: var(--jx-status-tone, var(--jx-low)); }
+.jx-root :is(.jx-shot-flags [data-status], .jx-shot-summary-item)[data-status=ready] { --jx-status-tone: var(--jx-accent); }
+.jx-root :is(.jx-shot-flags [data-status], .jx-shot-summary-item)[data-status=done] { --jx-status-tone: #2e9e4f; }
+.jx-root :is(.jx-shot-flags [data-status], .jx-shot-summary-item)[data-status=running] { --jx-status-tone: var(--jx-blue); }
+.jx-root :is(.jx-shot-flags [data-status], .jx-shot-summary-item)[data-status=tail] { --jx-status-tone: var(--jx-purple); }
+.jx-root :is(.jx-shot-flags [data-status], .jx-shot-summary-item):is([data-status=blocked], [data-status=failed]) { --jx-status-tone: var(--jx-red); }
+.jx-root :is(.jx-shot-flags [data-status], .jx-shot-summary-item):is([data-status=unknown], [data-status=warning], [data-status=model]) { --jx-status-tone: var(--jx-amber); }
+.jx-root .jx-shot-flags [data-status=done] { gap: 2px; }
+.jx-root .jx-shot-summary { display: flex; flex-wrap: wrap; gap: 6px; }
+.jx-root .jx-shot-summary-item { cursor: pointer; min-height: 24px; padding: 2px 10px; transition: box-shadow .18s ease, background-color .18s ease; }
+.jx-root .jx-shot-summary-item:hover { background: color-mix(in srgb, var(--jx-status-tone, var(--jx-low)) 22%, var(--jx-surface)); }
+.jx-root .jx-shot-summary-item[aria-pressed=true] { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--jx-status-tone, var(--jx-low)) 60%, transparent); }
+.jx-root .jx-shot-summary-item b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.jx-root .jx-shot-help { padding: 8px 11px; border-radius: 10px; background: color-mix(in srgb, var(--jx-accent) 7%, var(--jx-surface)); color: var(--jx-accent-text); font-size: 11.5px; line-height: 1.65; }
+.jx-root .jx-shot-cont { display: inline-flex; align-items: center; gap: 3px; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 600; color: var(--jx-low); background: color-mix(in srgb, var(--jx-ink) 6%, transparent); white-space: nowrap; }
+.jx-root .jx-shot-flags { align-items: center; gap: 6px 8px; }
+
+/* Contrast refinements for small colored labels and filled primary buttons. */.jx-root .jx-head-action.jx-show, .jx-root .jx-btn.jx-btn-primary, .jx-root .jx-dock .jx-btn, .jx-root .jx-jobs-line .jx-btn, .jx-root .jx-quote .jx-btn-primary { background: color-mix(in srgb, var(--jx-accent) 84%, #000); }
 .jx-root .jx-head-action.jx-show:hover:not(:disabled), .jx-root .jx-btn.jx-btn-primary:hover:not(:disabled), .jx-root .jx-dock .jx-btn:hover:not(:disabled), .jx-root .jx-jobs-line .jx-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--jx-accent) 74%, #000); }
 .jx-root .jx-lib-shell .jx-lib-kinds button[aria-pressed=true] { color: var(--jx-ink); }
 .jx-root .jx-lib-shell .jx-lib-kinds button[aria-pressed=true] span { color: var(--jx-accent-text); }
@@ -367,6 +378,7 @@ export const APPLE_CSS = `
   .jx-root .jx-nav button[aria-current=page] { transition: background-color .2s ease, box-shadow .2s ease, color .2s ease; }
 }
 @container (width < 700px) {
+  .jx-root .jx-browser[data-expanded=false] :is(.jx-shot-summary, .jx-shot-help) { display: none; }
   .jx-root .jx-section { padding-block: 14px 18px; }
   .jx-root .jx-card { border-radius: 18px; padding: 16px; }
   .jx-root :is(.jx-input, .jx-select, .jx-textarea), .jx-root .jx-browser .jx-select, .jx-root .jx-tools .jx-select, .jx-root .jx-jobs-filters .jx-select, .jx-root .jx-lib-filters .jx-select, .jx-root .jx-shot-pages .jx-select { font-size: 16px; }

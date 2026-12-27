@@ -248,6 +248,14 @@ export function ShotBrowser({
     () => rows.map((s) => normalize([s.id, s.heading, s.place, s.timeOfDay, s.source].join(' '))),
     [rows]
   );
+  const statusCounts = React.useMemo(() => {
+    const counts = new Map<Status, number>();
+    for (const { status } of shots) counts.set(status, (counts.get(status) ?? 0) + 1);
+    return (['tail', 'blocked', 'failed', 'unknown', 'model', 'running', 'ready', 'done', 'warning'] as const)
+      .map((key) => [key, counts.get(key) ?? 0] as const)
+      .filter(([, count]) => count > 0);
+  }, [shots]);
+  const hasContinuations = React.useMemo(() => rows.some((shot) => Boolean(shot.previousShotId)), [rows]);
   const episodes = React.useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of rows) counts.set(String(row.episode), (counts.get(String(row.episode)) ?? 0) + 1);
@@ -385,6 +393,34 @@ export function ShotBrowser({
             <Icon name="next" size={13} />
           </button>
         </div>
+        {statusCounts.length > 0 && (
+          <div className="jx-shot-summary" role="group" aria-label={zh ? '镜头状态概览' : 'Shot status overview'}>
+            {statusCounts.map(([key, count]) => (
+              <button
+                type="button"
+                key={key}
+                className="jx-shot-summary-item"
+                data-status={key}
+                aria-pressed={filter === key}
+                title={zh ? `筛选：${statuses[key][0]}（${count} 段）` : `Filter: ${statuses[key][1]} (${count})`}
+                onClick={() => {
+                  setFilter(filter === key ? '' : key);
+                  setPage(0);
+                }}
+              >
+                {statuses[key][zh ? 0 : 1]}
+                <b>{count}</b>
+              </button>
+            ))}
+          </div>
+        )}
+        {hasContinuations && (
+          <div className="jx-shot-help">
+            {zh
+              ? '同场多段按顺序生成：先做每场第一镜，生成成功后到「成片与回执」提取续接尾帧并上传，下一镜才解锁；标记“待尾帧”的镜头就是还在等前段尾帧的镜头。'
+              : 'Shots in one scene unlock in order: generate the first shot, extract and upload its tail frame on the Delivery page, then the next shot unlocks. Shots marked “Awaiting frame” are waiting for that tail frame.'}
+          </div>
+        )}
         <div className="jx-shot-search">
           <Icon name="search" />
           <input
@@ -538,7 +574,29 @@ export function ShotBrowser({
                   <span className="jx-shot-place">{place}</span>
                   <span className="jx-shot-plot">{excerpt(plot, term)}</span>
                   <span className="jx-shot-flags">
-                    <span data-status={status}>
+                    {shot.previousShotId && (
+                      <span
+                        className="jx-shot-cont"
+                        title={
+                          zh
+                            ? `续接前段 ${shot.previousShotId}：生成前段并提取尾帧后解锁`
+                            : `Continues ${shot.previousShotId}: unlocks after its tail frame is extracted`
+                        }
+                      >
+                        <Icon name="prev" size={11} />
+                        {zh ? '续前段' : 'Continues'}
+                      </span>
+                    )}
+                    <span
+                      data-status={status}
+                      title={
+                        shot.issues.length
+                          ? shot.issues.map((i) => i.message).join('\n')
+                          : zh
+                            ? statuses[status][0]
+                            : statuses[status][1]
+                      }
+                    >
                       {status === 'done' && <Icon name="check" size={13} />}
                       {statuses[status][zh ? 0 : 1]}
                     </span>
