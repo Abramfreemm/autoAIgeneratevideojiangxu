@@ -121,3 +121,44 @@ test('RPC 在调用服务前以 INVALID_INPUT 拒绝非法参数', async () => {
   assert.equal(good.ok, true);
   assert.equal(calls.length, 1);
 });
+
+test('RPC home 动作无需工作区，直接返回首页数据', async () => {
+  const calls: string[] = [];
+  const service = {
+    recordError: async () => undefined,
+    getHome: async (sessionId: string) => {
+      calls.push(sessionId);
+      return { planningVersion: 2, recent: [], restored: [] };
+    }
+  } as unknown as StudioService;
+  let handler!: (request: Request) => Promise<Response>;
+  registerStudioRpc(
+    {
+      connection: {
+        fetch: {
+          register: (route) => {
+            handler = route.fetch;
+          }
+        }
+      },
+      sessionController: { resolveAgent: async (id) => ({ agent: { session: { header: { id } } } }) }
+    },
+    service
+  );
+  const response = await (
+    await handler(
+      new Request('https://example.invalid/api/jiangxu.studio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'client-request',
+          method: 'jiangxu.studio',
+          rpcId: 'h',
+          payload: { sessionId: 's-home', action: 'home', args: {} }
+        })
+      })
+    )
+  ).json();
+  assert.equal(response.result.ok, true);
+  assert.deepEqual(calls, ['s-home']);
+});

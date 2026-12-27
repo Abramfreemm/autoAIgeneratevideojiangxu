@@ -238,8 +238,10 @@ export function SetupSection(props: SetupSectionProps) {
           'div',
           { className: 'jx-muted' },
           '当前工程：',
-          view.workspaceRoot,
-          view.scripts.length === 0 ? '（根目录未发现 TXT / DOCX 剧本，请选择正确的剧集文件夹）' : ''
+          view.workspaceRoot || '尚未选择工程（上方选择文件夹、载入路径，或打开最近工程开始）',
+          view.workspaceRoot && view.scripts.length === 0
+            ? '（根目录未发现 TXT / DOCX 剧本，请选择正确的剧集文件夹）'
+            : ''
         )
       ),
       // Project matching

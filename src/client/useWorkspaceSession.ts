@@ -1,5 +1,5 @@
 import * as React from 'react';
-import type { ProjectPlan, StudioViewSnapshot } from '../shared/types.ts';
+import type { ProjectPlan, StudioHomeSnapshot, StudioViewSnapshot } from '../shared/types.ts';
 import type { Page } from './Director.tsx';
 import type { Translate } from './translations.ts';
 import { pageAfterSnapshot } from './studio-machine.ts';
@@ -8,6 +8,8 @@ type Call = (payload: { action: string; args?: Record<string, unknown> }, signal
 
 /** Last directory visited per conversation, kept in memory only. Never changes the host workspace. */
 const recentRoots = new Map<string, string>();
+/** Conversations that already opened a workspace: a brand-new conversation always starts at home. */
+const startedSessions = new Set<string>();
 
 export interface UseWorkspaceSessionOptions {
   sessionId: string;
@@ -62,12 +64,14 @@ export function useWorkspaceSession({
   applySnapshot
 }: UseWorkspaceSessionOptions) {
   const [view, setView] = React.useState<StudioViewSnapshot | null>(null);
+  const [home, setHome] = React.useState<StudioHomeSnapshot | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [message, setMessage] = React.useState('');
   const [error, setError] = React.useState('');
   const workspaceRef = React.useRef<string>('');
   const viewSequence = React.useRef(0);
   const requestInFlight = React.useRef(false);
+  const startedRef = React.useRef(startedSessions.has(sessionId));
 
   const invoke = React.useCallback(
     async (action: string, args: Record<string, unknown> = {}) => {
@@ -103,13 +107,34 @@ export function useWorkspaceSession({
     [call, dirty, t, clearQuote]
   );
 
+  const loadHome = React.useCallback(async () => {
+    if (requestInFlight.current) return;
+    const sequence = ++viewSequence.current;
+    try {
+      const snapshot = (await invoke('home')) as StudioHomeSnapshot;
+      if (sequence !== viewSequence.current) return;
+      setView(null);
+      setHome(snapshot);
+      workspaceRef.current = '';
+    } catch {
+      // invoke reports the specific failure
+    }
+  }, [invoke]);
+
   const refresh = React.useCallback(
     async (targetPath?: string) => {
       if (requestInFlight.current) return;
+      if (!targetPath && !startedRef.current) {
+        await loadHome();
+        return undefined;
+      }
       const sequence = ++viewSequence.current;
       try {
         const snapshot = (await invoke('view', targetPath ? { workspaceDir: targetPath } : {})) as StudioViewSnapshot;
         if (sequence !== viewSequence.current) return;
+        startedRef.current = true;
+        startedSessions.add(sessionId);
+        setHome(null);
         const changed = snapshot.workspaceRoot !== workspaceRef.current;
         if (targetPath && (visible || !recentRoots.has(sessionId))) {
           if (recentRoots.size > 100) recentRoots.delete(recentRoots.keys().next().value!);
@@ -141,6 +166,7 @@ export function useWorkspaceSession({
     },
     [
       invoke,
+      loadHome,
       visible,
       sessionId,
       resetForWorkspaceChange,
@@ -201,13 +227,36 @@ export function useWorkspaceSession({
       setError(t('dirty'));
       return;
     }
+    if (!startedSessions.has(sessionId)) {
+      startedRef.current = false;
+      void loadHome();
+      return;
+    }
+    startedRef.current = true;
     void refresh(recentRoots.get(sessionId));
   }, [sessionId, visible]);
 
-  const plan: ProjectPlan | null = view?.plan ?? null;
+  // A fresh conversation renders the landing page from the workspace-free home snapshot.
+  const homeView: StudioViewSnapshot | null = home
+    ? {
+        planningVersion: 2,
+        workspaceRoot: '',
+        connection: home.connection,
+        scripts: [],
+        models: home.models,
+        templates: home.templates,
+        options: {},
+        plan: null,
+        jobs: [],
+        recent: home.recent,
+        restored: home.restored
+      }
+    : null;
+  const displayView = view ?? homeView;
+  const plan: ProjectPlan | null = displayView?.plan ?? null;
 
   return {
-    view,
+    view: displayView,
     setView,
     plan,
     busy,

@@ -16,6 +16,7 @@ import type {
   PlanOptions,
   ProjectPlan,
   ShotPlan,
+  StudioHomeSnapshot,
   StudioViewSnapshot,
   VideoModelSpec
 } from '../shared/types.ts';
@@ -33,6 +34,49 @@ export class PlanningService {
 
   constructor(core: StudioCore) {
     this.core = core;
+  }
+
+  /** Landing page data for a fresh conversation: never loads or selects a workspace. */
+  async getHome(_sessionId: string): Promise<StudioHomeSnapshot> {
+    const { connection, client } = await this.core.buildClient({});
+    let models: VideoModelSpec[] = [];
+    if (client && connection.status === 'connected') {
+      try {
+        models = await this.core.getModelPool(client, connection);
+      } catch {
+        models = [];
+      }
+    }
+    const registry = await this.core.templates();
+    return {
+      planningVersion: 2,
+      connection,
+      templates: registry.list().map((t) => ({
+        id: t.id,
+        name: t.name,
+        version: t.version,
+        aspectRatio: t.aspectRatio,
+        description: t.description,
+        body: t.body
+      })),
+      models: models.map((m) => ({
+        modelCode: m.modelCode,
+        name: m.name,
+        minDuration: m.duration.min,
+        maxDuration: m.duration.max,
+        maxImages: m.referenceImages.maxFiles,
+        resolutions: (m.formConfig.find((f) => /^resolution$/i.test(f.field))?.options ?? []).map((o) =>
+          String(o.value)
+        ),
+        aspectRatios: (m.formConfig.find((f) => /^(aspect_ratio|ratio|video_size)$/i.test(f.field))?.options ?? []).map(
+          (o) => String(o.value)
+        ),
+        supportsSound: m.formConfig.some((f) => /^(sound|generate_audio|audio)$/i.test(f.field)),
+        requiresLingmengBinding: /^lingmeng-(?:v-)?mv-/i.test(m.modelCode)
+      })),
+      recent: await this.core.recentProjects(connection),
+      restored: await this.core.recoveredWorkspaces(connection)
+    };
   }
 
   async getView(sessionId: string, workspaceDirOverride?: string): Promise<StudioViewSnapshot> {

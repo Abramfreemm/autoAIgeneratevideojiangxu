@@ -45,12 +45,27 @@ function makeHarness() {
   let resetCount = 0;
   let applyCount = 0;
   let viewSnapshot = makeSnapshot('D:/w1', 2);
+  const homeSnapshot = {
+    planningVersion: 2,
+    connection: {
+      status: 'connected',
+      server: 'production',
+      workbenchUrl: 'https://example.invalid',
+      points: 100,
+      accountKey: 'acct'
+    },
+    templates: [{ id: 'tpl-1', name: '模板', version: 1, aspectRatio: '9:16', description: '', body: '' }],
+    models: [],
+    recent: [{ path: 'D:/w1', script: 's.txt', shots: 2, projectId: 7 }],
+    restored: []
+  };
   const options: UseWorkspaceSessionOptions = {
     sessionId: 's1',
     visible: true,
     dirty: false,
     call: async (payload) => {
       calls.push({ action: payload.action, args: payload.args ?? {} });
+      if (payload.action === 'home') return homeSnapshot;
       if (payload.action === 'view') return viewSnapshot;
       if (payload.action === 'pick_folder') return { path: 'D:/w2' };
       return { ok: true };
@@ -123,7 +138,24 @@ test('工作区会话 hook：刷新快照、切换工作区时重置状态并落
   await act(async () => {
     root.render(React.createElement(Probe));
   });
-  // Mounting loads the current workspace through the visible effect.
+  // A brand-new conversation starts at the fresh landing page: only `home` is requested.
+  assert.deepEqual(
+    h.calls.map((c) => c.action),
+    ['home']
+  );
+  assert.equal(api.view?.workspaceRoot, '');
+  assert.equal(api.view?.plan, null);
+  assert.equal(api.view?.recent?.[0]?.path, 'D:/w1');
+  assert.equal(h.setters.page, 'setup');
+  assert.equal(h.counts().applyCount, 0);
+  assert.equal(h.counts().resetCount, 0);
+
+  // Opening a workspace from the landing page loads the real view and starts the session.
+  await act(async () => {
+    await api.loadWorkspaceFolder('D:/w1');
+  });
+  assert.equal(h.calls.at(-1)?.action, 'view');
+  assert.deepEqual(h.calls.at(-1)?.args, { workspaceDir: 'D:/w1' });
   assert.equal(api.view?.workspaceRoot, 'D:/w1');
   assert.equal(h.setters.page, 'board');
   assert.equal(h.setters.folder, 'D:/w1');

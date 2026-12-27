@@ -41,6 +41,9 @@ export class StudioService {
   getView(...args: Args<PlanningService['getView']>): Result<PlanningService['getView']> {
     return this.planning.getView(...args);
   }
+  getHome(...args: Args<PlanningService['getHome']>): Result<PlanningService['getHome']> {
+    return this.planning.getHome(...args);
+  }
   ensureOutputDir(...args: Args<PlanningService['ensureOutputDir']>): Result<PlanningService['ensureOutputDir']> {
     return this.planning.ensureOutputDir(...args);
   }

@@ -59,6 +59,18 @@ stateDiagram-v2
 
 关键不变量：任何覆盖现有计划的操作都走「预览 → 用户确认（`expectedRevision` + `expectedProposal`）→ 采用并归档旧快照」；手工编辑在保存前不进入计划；核价、上传、提交只能由用户点击触发。
 
+### 会话首页（新对话）
+
+每次新对话（新的 `sessionId`）使用匠序插件时都从全新的首页开始，不自动载入上一次的工程：
+
+| 阶段 | 行为 | 代码 |
+| --- | --- | --- |
+| 新对话进入 | 只调用宿主只读动作 `home`（连接、模板、模型、最近工程、已恢复工程），不调用 `view`，不读取任何工作区；`plan` 为 `null`、`workspaceRoot` 为空，停在 `setup` 首页 | `useWorkspaceSession.ts` 的 `loadHome`，宿主 `PlanningService.getHome` |
+| 选择工程 | 点击「选择文件夹」、输入路径载入、点击最近工程或已恢复工程，才调用 `view`（带 `workspaceDir`）并进入镜头表/设置页 | `loadWorkspaceFolder` → `refresh(path)` |
+| 已打开工程 | 该 `sessionId` 记入当前页面生命期内的 `startedSessions`；之后同一对话内刷新、切换页面沿用该工程（`recentRoots` 记录最近目录） | `startedSessions` / `recentRoots` |
+| 再次开新对话 | 新 `sessionId` 不在 `startedSessions` 中，重新回到首页；页面刷新/重开后所有对话都从首页开始 | 挂载副作用的 `startedSessions.has(sessionId)` 判断 |
+
+
 ## 3. 生产任务生命周期（`src/lingju/pipeline.ts`）
 
 `VideoJobRecord.status` 的取值与允许的流转：

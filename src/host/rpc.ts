@@ -5,6 +5,7 @@ import { parseActionArgs } from './args.ts';
 export const JIANGXU_ENDPOINT = 'jiangxu.studio';
 
 const ALLOWED_ACTIONS = new Set([
+  'home',
   'view',
   'archive',
   'list_projects',
@@ -89,6 +90,9 @@ export function registerStudioRpc(ctx: ConnectionFetchRegistry, service: StudioS
         switch (action) {
           case 'archive':
             value = await service.archive(sessionId, parseActionArgs('archive', args));
+            break;
+          case 'home':
+            value = await service.getHome(sessionId);
             break;
           case 'view':
             value = await service.getView(sessionId, parseActionArgs('view', args).workspaceDir);

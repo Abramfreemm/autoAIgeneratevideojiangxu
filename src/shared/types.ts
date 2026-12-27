@@ -489,3 +489,13 @@ export interface StudioViewSnapshot {
   restored?: Array<{ path: string; projectId: number; name: string; restoredRevision: string }>;
   notice?: string;
 }
+
+/** Landing-page data for a fresh conversation; never reads or selects a workspace. */
+export interface StudioHomeSnapshot {
+  planningVersion: 2;
+  connection: LingjuConnectionState;
+  templates: StudioViewSnapshot['templates'];
+  models: StudioViewSnapshot['models'];
+  recent: NonNullable<StudioViewSnapshot['recent']>;
+  restored: NonNullable<StudioViewSnapshot['restored']>;
+}

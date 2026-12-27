@@ -14,6 +14,7 @@ type Second<K extends keyof StudioService> = StudioService[K] extends (
 
 /** Typed argument shapes per host action. Derived from the service facade. */
 export interface ActionArgs {
+  home: Record<string, never>;
   view: { workspaceDir?: string };
   archive: ShelfQuery;
   list_projects: { name: string; workspaceDir?: string };
@@ -151,6 +152,7 @@ const kind = (): FieldSpec => ({ type: 'enum', values: ASSET_KINDS });
 const workspace = (): FieldSpec => str();
 
 const SPECS: Record<ActionName, ObjectSpec> = {
+  home: {},
   view: { workspaceDir: workspace() },
   archive: {
     action: { type: 'enum', values: ['list', 'read', 'save', 'store'], required: true },
