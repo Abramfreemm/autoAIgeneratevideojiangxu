@@ -20,6 +20,9 @@ export function installDom() {
   for (const [key, value] of Object.entries(globals)) {
     Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
   }
+  // jsdom does not implement scrolling APIs; the panel calls them on navigation and quote focus.
+  dom.window.HTMLElement.prototype.scrollTo = function scrollTo() {};
+  dom.window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   return dom;
 }

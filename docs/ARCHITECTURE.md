@@ -2,6 +2,43 @@
 
 > 本文是设计记录，不是已验收清单。1.1.0 以 [实际版本说明](RELEASE-1.1.0.md) 为准：存储为 JSON 原子写入，轮询与提帧分离；可选白模由 Blender 运行，常规编排仍为 TypeScript。
 
+---
+
+## 当前架构（1.4.x，2026-12 重构）
+
+> 以下内容描述当前代码结构；上面的 1.0 章节保留为历史设计记录。
+
+### 宿主端（`src/host/`）
+
+- `service.ts`：对外门面，45 个方法全部委托给四个领域服务；RPC 与 Agent 工具共用同一实现。
+- `core.ts`：共享基础设施（配置、鉴权桥、仓储、锁、进度、模板、视图读取）。
+- `planning.ts` / `production.ts` / `assets.ts` / `archive-service.ts`：编排、生产、资产上传、历史存档四组领域逻辑。
+- `args.ts`：RPC 与工具入参的运行时校验（类型、必填、枚举、范围、数组形状）；非法参数在进入任何文件或网络操作前返回 `INVALID_INPUT`，未知字段不会传入服务。
+- `rpc.ts` / `tools.ts`：只做协议转换与调用，不再包含 `as any`。
+
+### 客户端（`src/client/`）
+
+- `StudioPanel.tsx`：41 行的组合根，只负责加载页判断与挂载视图。
+- `useStudioPanelModel.ts`：组装全部状态 hook、计算派生值、提供跨 hook 的同步回调。
+- `StudioPanelView.tsx`：纯渲染与各区组件属性装配。
+- `useWorkspaceSession.ts`：视图快照、`invoke` 串行与脏状态保护、目录载入、首次加载副作用。
+- `usePlanForm.ts`：编排设置表单与快照回填/切换工作区重置。
+- `usePlanEditing.ts`：编排预览/采用、图库刷新、参考图绑定、手工稿保存、白模、输出目录、问题清单。
+- `useProductionFlow.ts`：勾选、核价、提交、同步、下载、后台轮询。
+- `useAssetUploads.ts` / `useProjectBinding.ts` / `useArchiveBrowser.ts` / `useImagePreview.ts`：资产上传、项目绑定、存档浏览、图片预览。
+- `usePanelState.ts` / `usePanelNavigation.ts`：面板局部状态与导航/镜头切换/审看切换。
+- `studio-machine.ts`：显式面板状态机（导航守卫与自动落点），详见 [STATE_MACHINE.md](STATE_MACHINE.md)。
+- `PanelLoading.tsx` / `PanelNotices.tsx` 与各区组件（Setup/Library/Board/Production/Delivery/Archive）：渲染组件。
+
+约束：任何页面跳转都通过 `studio-machine.ts`；任何变更类操作都通过 `invoke`（串行、脏状态保护、自动清报价）；任何覆盖计划的动作都走「预览 → 明确确认 → 刷新」。
+
+### 测试
+
+- `tests/unit`、`tests/contract`、`tests/integration` 由 Node 内置测试运行器执行；`npm test` 会先通过 `tests/register-tsx.mjs` 注册 esbuild 的 TSX 加载钩子，以便直接挂载 `.tsx` 组件。
+- 客户端 hook 测试与组件交互测试使用 jsdom（`tests/helpers/dom.ts`），全部离线、使用合成数据，不访问真实平台或 `$DSH_HOME`。
+- 文档索引：本文件（历史设计与当前结构）、[STATE_MACHINE.md](STATE_MACHINE.md)（状态机）、[API_CONTRACT.md](API_CONTRACT.md)（接口契约）。
+
+
 > **目标平台**：灵矩 AI 工作台（网页端 `https://judian.lingjudongman.com/spa/home`，正式服 API `https://judian.lingjudongman.com`，测试服 API `https://ai-video-test.judianwangluo.com`）  
 > **宿主环境**：DeepSeek Harness (DSH) `>=0.2.2-rc.3 <0.3.0` / Node.js `>=22.19.0`（支持 Node 24 原生 `node:sqlite`）  
 > **重构定位**：彻底消除 `0.2.0` 原型中的 4.1 MB 黑盒 MCP 拼装、手搓 `iframe + innerHTML`、明文密码重登、硬编码模型/提示词与脆弱外部依赖，打造可长期维护、可测试、可平滑升级的商业正式产品。

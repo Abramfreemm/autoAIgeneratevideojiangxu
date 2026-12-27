@@ -17,18 +17,25 @@ To install the plugin locally for manual testing, use your DSH profile's **Plugi
 
 ## Project layout
 
-| Directory                                           | Responsibility                                                                                 |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `src/blocking/`                                     | Script parsing, scene/beat timing, blocking, flashback inserts, Blender plate generation       |
-| `src/core/`                                         | Pure planning: asset matching, segmentation, prompt compilation, issue reports, plan revisions |
-| `src/lingju/`                                       | Client for the Lingju platform: auth bridge, assets, uploads, quoting, task sync               |
-| `src/storage/`                                      | Local workspace state, job receipts, compressed history snapshots and script originals         |
-| `src/host/`                                         | DSH host plugin: RPC, agent tools, the `StudioService` facade and its domain modules           |
-| `src/client/`                                       | React 18 panel rendered inside DSH                                                             |
-| `src/shared/`                                       | Types and helpers used by both host and client                                                 |
-| `tests/unit`, `tests/contract`, `tests/integration` | Node test runner suites                                                                        |
+| Directory                                           | Responsibility                                                                                           |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `src/blocking/`                                     | Script parsing, scene/beat timing, blocking, flashback inserts, Blender plate generation                 |
+| `src/core/`                                         | Pure planning: asset matching, segmentation, prompt compilation, issue reports, plan revisions           |
+| `src/lingju/`                                       | Client for the Lingju platform: auth bridge, assets, uploads, quoting, task sync                         |
+| `src/storage/`                                      | Local workspace state, job receipts, compressed history snapshots and script originals                   |
+| `src/host/`                                         | DSH host plugin: RPC, agent tools, the `StudioService` facade and its domain modules                     |
+| `src/client/`                                       | React 18 panel: thin `StudioPanel` root, `use*` hooks for state, view components, explicit state machine |
+| `src/shared/`                                       | Types and helpers used by both host and client                                                           |
+| `tests/unit`, `tests/contract`, `tests/integration` | Node test runner suites                                                                                  |
 
 Keep pure logic in `blocking/` and `core/` so it stays testable without the host, network, or a real workspace.
+
+### Client code rules
+
+- Page changes go through `studio-machine.ts`; do not add ad-hoc navigation guards in components.
+- Every mutating action goes through `useWorkspaceSession`'s `invoke` so request serialisation, the unsaved-edit guard and quote invalidation stay in one place.
+- `StudioPanel.tsx` stays a composition root; new state belongs in a dedicated `use*` hook and new rendering in a section component.
+- Hooks must be called unconditionally at the top of their component/hook; options are plain objects so hooks stay unit-testable with jsdom.
 
 ## Behaviour that must not regress
 
@@ -49,6 +56,8 @@ npm run test:unit
 npm run test:contract
 npm run test:integration
 ```
+
+Component and hook tests render real React code with jsdom via the TSX loader registered in `npm test`; they must stub `window.confirm`, `scrollTo`/`scrollIntoView` (see `tests/helpers/dom.ts`) and never call the network.
 
 ## Code style
 
