@@ -287,6 +287,17 @@ export const APPLE_CSS = `
 .jx-root .jx-jobs-list .jx-jobs-groups button { color: var(--jx-ink); }
 .jx-root .jx-jobs-list .jx-jobs-groups button svg { color: var(--jx-job-tone); }
 .jx-root .jx-jobs-poll span:first-child { color: var(--jx-accent-text); }
+.jx-root .jx-jobs-section h4 { color: var(--jx-ink); }
+.jx-root .jx-jobs-section h4 svg { color: var(--jx-job-tone); }
+.jx-root .jx-jobs-status { color: var(--jx-ink); }
+.jx-root .jx-jobs-version { color: var(--jx-low); }
+.jx-root .jx-jobs-version[data-earlier=true] { color: var(--jx-ink); }
+.jx-root .jx-queue-stats strong { font-variant-numeric: tabular-nums; }
+.jx-root .jx-jobs-groups b { font-variant-numeric: tabular-nums; }
+.jx-root .jx-jobs-error { color: color-mix(in srgb, var(--jx-red) 58%, var(--dsw-alias-label-primary)); }
+.jx-root .jx-jobs-media a { color: var(--jx-accent-text); }
+.jx-root .jx-lib-shell .jx-lib-actions .jx-lib-extra, .jx-root .jx-lib-shell .jx-lib-actions .jx-lib-jump { color: var(--jx-accent-text); }
+.jx-root .jx-shelf-tags b { color: var(--jx-ink); background: color-mix(in srgb, var(--jx-ink) 6%, transparent); }
 
 /* Motion: only when the user allows it. */
 @media (prefers-reduced-motion: no-preference) {
