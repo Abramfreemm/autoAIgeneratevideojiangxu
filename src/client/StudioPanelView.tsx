@@ -6,6 +6,7 @@ import { BOARD_CSS } from './ShotBrowser.tsx';
 import { DIRECTOR_CSS } from './director-styles.ts';
 import { LIBRARY_CSS } from './library-styles.ts';
 import { ARCHIVE_CSS } from './archive-styles.ts';
+import { APPLE_CSS } from './apple-styles.ts';
 import { Header } from './Director.tsx';
 import { PanelNotices } from './PanelNotices.tsx';
 import { ArchivePage } from './ArchivePage.tsx';
@@ -166,7 +167,7 @@ export function StudioPanelView(model: StudioPanelModel & { view: StudioViewSnap
     h(
       'div',
       { className: `jx-root${globalPanel ? ' jx-main' : ''}${review ? ' jx-review' : ''}`, ref: panelRef },
-      h('style', null, STUDIO_CSS + THUMB_CSS + BOARD_CSS + DIRECTOR_CSS + LIBRARY_CSS + ARCHIVE_CSS),
+      h('style', null, STUDIO_CSS + THUMB_CSS + BOARD_CSS + DIRECTOR_CSS + LIBRARY_CSS + ARCHIVE_CSS + APPLE_CSS),
       h(Header, {
         view,
         t,

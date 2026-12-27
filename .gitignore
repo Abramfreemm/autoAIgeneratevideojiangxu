@@ -1,4 +1,4 @@
-node_modules/
+﻿node_modules/
 dist/
 .pnpm-store/
 *.log
@@ -7,3 +7,5 @@ Thumbs.db
 coverage/
 .env
 .env.*
+
+ui-preview/
