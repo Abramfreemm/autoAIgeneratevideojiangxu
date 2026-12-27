@@ -71,6 +71,7 @@ export interface SetupSectionProps {
 }
 
 const h = React.createElement;
+const PROJECT_PAGE_SIZE = 6;
 
 /**
  * Project folder loading, project linking and plan settings. All state lives in
@@ -133,6 +134,16 @@ export function SetupSection(props: SetupSectionProps) {
     setSnippetStrategy,
     setTemplateId
   } = props;
+  const [projectPage, setProjectPage] = React.useState(0);
+  React.useEffect(() => {
+    setProjectPage(0);
+  }, [projects]);
+  const projectPageCount = Math.max(1, Math.ceil(projects.length / PROJECT_PAGE_SIZE));
+  const projectPageSafe = Math.min(projectPage, projectPageCount - 1);
+  const visibleProjects = projects.slice(
+    projectPageSafe * PROJECT_PAGE_SIZE,
+    (projectPageSafe + 1) * PROJECT_PAGE_SIZE
+  );
   return h(
     'section',
     section('setup'),
@@ -173,25 +184,39 @@ export function SetupSection(props: SetupSectionProps) {
       h(
         'div',
         { className: 'jx-card jx-setup-source' },
-        h('h3', { className: 'jx-label' }, h(Glyph, { name: 'setup' }), t('openProject')),
+        h(
+          'div',
+          { className: 'jx-card-head' },
+          h('h3', { className: 'jx-label' }, h(Glyph, { name: 'setup' }), t('openProject')),
+          h(
+            'span',
+            { className: 'jx-status-pill', 'data-on': view.workspaceRoot ? 'true' : 'false' },
+            view.workspaceRoot ? '已载入工程' : '未选择工程'
+          )
+        ),
         Boolean(view.restored?.length) &&
           Boolean(plan || !view.recent?.length) &&
           h(
             'div',
-            { className: 'jx-row' },
-            h('span', { className: 'jx-muted' }, t('restored')),
-            view.restored!.map((r) =>
-              h(
-                'button',
-                {
-                  type: 'button',
-                  key: r.path,
-                  title: r.path,
-                  className: 'jx-btn jx-restored',
-                  disabled: busy || dirty || r.path === view.workspaceRoot,
-                  onClick: () => void loadWorkspaceFolder(r.path)
-                },
-                `#${r.projectId} · ${r.name}`
+            { className: 'jx-restored-block' },
+            h('div', { className: 'jx-block-title' }, t('restored')),
+            h(
+              'div',
+              { className: 'jx-restored-list' },
+              view.restored!.map((r) =>
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    key: r.path,
+                    title: r.path,
+                    className: 'jx-btn jx-restored',
+                    disabled: busy || dirty || r.path === view.workspaceRoot,
+                    onClick: () => void loadWorkspaceFolder(r.path)
+                  },
+                  h('strong', null, `#${r.projectId} · ${r.name}`),
+                  h('small', null, r.path)
+                )
               )
             )
           ),
@@ -200,7 +225,7 @@ export function SetupSection(props: SetupSectionProps) {
           view.selectedProject &&
           h(
             'div',
-            { className: 'jx-row' },
+            { className: 'jx-row jx-source-tools' },
             action(t('inspect'), () => runAction(inspect()), dirty),
             plan &&
               action('预览图库刷新与重排', () => runAction(handleRefresh()), dirty || (configChanged && !historical))
@@ -208,40 +233,51 @@ export function SetupSection(props: SetupSectionProps) {
         audit && h('pre', { className: 'jx-pre', role: 'status' }, audit),
         h(
           'div',
-          { className: 'jx-row jx-field-row jx-path-row' },
-          h('input', {
-            className: 'jx-input jx-grow',
-            placeholder: '工程文件夹路径（可点右侧选择或手动输入后载入）',
-            value: folderInput,
-            onChange: (e: React.ChangeEvent<HTMLInputElement>) => setFolderInput(e.target.value),
-            onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
-              if (e.key === 'Enter' && !busy && !dirty) void loadWorkspaceFolder(folderInput);
-            }
-          }),
+          { className: 'jx-path-block' },
+          h('div', { className: 'jx-block-title' }, '工程文件夹'),
           h(
-            'button',
-            { className: 'jx-btn', disabled: busy, onClick: () => runAction(handlePickFolder()), type: 'button' },
-            '选择文件夹'
+            'div',
+            { className: 'jx-row jx-field-row jx-path-row' },
+            h('input', {
+              className: 'jx-input jx-grow',
+              placeholder: '工程文件夹路径（可点右侧选择或手动输入后载入）',
+              value: folderInput,
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) => setFolderInput(e.target.value),
+              onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+                if (e.key === 'Enter' && !busy && !dirty) void loadWorkspaceFolder(folderInput);
+              }
+            }),
+            h(
+              'button',
+              { className: 'jx-btn', disabled: busy, onClick: () => runAction(handlePickFolder()), type: 'button' },
+              '选择文件夹'
+            ),
+            h(
+              'button',
+              {
+                className: 'jx-btn jx-btn-primary',
+                disabled: busy || dirty,
+                onClick: () => void loadWorkspaceFolder(folderInput),
+                type: 'button'
+              },
+              '载入'
+            )
           ),
-          h(
-            'button',
-            {
-              className: 'jx-btn',
-              disabled: busy || dirty,
-              onClick: () => void loadWorkspaceFolder(folderInput),
-              type: 'button'
-            },
-            '载入'
-          )
+          h('div', { className: 'jx-muted jx-path-hint' }, '支持本机绝对路径；在输入框中按回车即可直接载入。')
         ),
         h(
           'div',
-          { className: 'jx-muted' },
-          '当前工程：',
-          view.workspaceRoot || '尚未选择工程（上方选择文件夹、载入路径，或打开最近工程开始）',
-          view.workspaceRoot && view.scripts.length === 0
-            ? '（根目录未发现 TXT / DOCX 剧本，请选择正确的剧集文件夹）'
-            : ''
+          { className: 'jx-workspace-status', 'data-empty': view.workspaceRoot ? 'false' : 'true' },
+          h('span', { className: 'jx-status-dot', 'aria-hidden': 'true' }),
+          h(
+            'div',
+            { className: 'jx-workspace-text' },
+            h('span', { className: 'jx-block-title' }, '当前工程'),
+            h('strong', null, view.workspaceRoot || '尚未选择工程（上方选择文件夹、载入路径，或打开最近工程开始）'),
+            view.workspaceRoot &&
+              view.scripts.length === 0 &&
+              h('small', { className: 'jx-warn' }, '根目录未发现 TXT / DOCX 剧本，请选择正确的剧集文件夹')
+          )
         )
       ),
       // Project matching
@@ -249,7 +285,12 @@ export function SetupSection(props: SetupSectionProps) {
         ? h(
             'div',
             { className: 'jx-card jx-setup-link' },
-            h('h3', { className: 'jx-label' }, h(Glyph, { name: 'library' }), t('projectLink')),
+            h(
+              'div',
+              { className: 'jx-card-head' },
+              h('h3', { className: 'jx-label' }, h(Glyph, { name: 'library' }), t('projectLink')),
+              projects.length > 0 && h('span', { className: 'jx-count-pill' }, `共 ${projects.length} 个`)
+            ),
             h(
               'div',
               { className: 'jx-row jx-field-row jx-query-row' },
@@ -262,7 +303,7 @@ export function SetupSection(props: SetupSectionProps) {
               h(
                 'button',
                 {
-                  className: 'jx-btn',
+                  className: 'jx-btn jx-btn-primary',
                   disabled: busy,
                   onClick: () => runAction(handleQueryProjects()),
                   type: 'button'
@@ -272,23 +313,101 @@ export function SetupSection(props: SetupSectionProps) {
             ),
             projects.length > 0
               ? h(
-                  'div',
-                  { className: 'jx-row' },
-                  projects.map((p) =>
+                  React.Fragment,
+                  null,
+                  h(
+                    'ul',
+                    { className: 'jx-projects' },
+                    visibleProjects.map((p) => {
+                      const active = view.selectedProject?.id === p.id;
+                      return h(
+                        'li',
+                        { key: p.id },
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'jx-project-row',
+                            'data-active': active ? 'true' : 'false',
+                            title: p.updatedAt ? `${p.name} · 更新 ${p.updatedAt}` : p.name,
+                            disabled: busy,
+                            onClick: () => runAction(handleSelectProject(p))
+                          },
+                          h(
+                            'span',
+                            { className: 'jx-project-avatar', 'aria-hidden': 'true' },
+                            p.name.trim().slice(0, 1) || '项'
+                          ),
+                          h(
+                            'span',
+                            { className: 'jx-project-info' },
+                            h('strong', null, p.name),
+                            h(
+                              'small',
+                              null,
+                              ` #${p.id}`,
+                              p.imgCount != null ? ` · 图片 ${p.imgCount}` : '',
+                              p.videoCount != null ? ` · 视频 ${p.videoCount}` : ''
+                            )
+                          ),
+                          h(
+                            'span',
+                            { className: 'jx-project-flag', 'data-active': active ? 'true' : 'false' },
+                            active
+                              ? h(React.Fragment, null, h(Glyph, { name: 'check', size: 14 }), '已绑定')
+                              : h(Glyph, { name: 'next', size: 15 })
+                          )
+                        )
+                      );
+                    })
+                  ),
+                  h(
+                    'div',
+                    { className: 'jx-project-pager' },
                     h(
-                      'button',
-                      {
-                        key: p.id,
-                        className: 'jx-chip',
-                        disabled: busy,
-                        onClick: () => runAction(handleSelectProject(p)),
-                        type: 'button'
-                      },
-                      `${p.name} #${p.id}`
+                      'span',
+                      { className: 'jx-muted' },
+                      `第 ${projectPageSafe * PROJECT_PAGE_SIZE + 1}–${Math.min(
+                        projects.length,
+                        (projectPageSafe + 1) * PROJECT_PAGE_SIZE
+                      )} 个 · 共 ${projects.length} 个`
+                    ),
+                    h(
+                      'div',
+                      { className: 'jx-pager-buttons' },
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'jx-btn jx-pager-btn',
+                          'aria-label': '上一页',
+                          disabled: busy || projectPageSafe === 0,
+                          onClick: () => setProjectPage(projectPageSafe - 1)
+                        },
+                        h(Glyph, { name: 'previous', size: 14 }),
+                        '上一页'
+                      ),
+                      h('span', { className: 'jx-pager-page' }, `${projectPageSafe + 1} / ${projectPageCount}`),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'jx-btn jx-pager-btn',
+                          'aria-label': '下一页',
+                          disabled: busy || projectPageSafe >= projectPageCount - 1,
+                          onClick: () => setProjectPage(projectPageSafe + 1)
+                        },
+                        '下一页',
+                        h(Glyph, { name: 'next', size: 14 })
+                      )
                     )
                   )
                 )
-              : null
+              : h(
+                  'div',
+                  { className: 'jx-projects-empty jx-muted' },
+                  '输入项目名检索，或直接点「查询项目」读取当前账号下的手动抽项目。'
+                )
           )
         : null
     ),

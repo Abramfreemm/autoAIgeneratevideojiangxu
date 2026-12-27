@@ -184,3 +184,94 @@ test('设置区组件：选择剧本与项目检索输入回调', async (t) => {
   assert.deepEqual(args.at(-1), ['荒年']);
   await act(async () => root.unmount());
 });
+
+test('设置区组件：灵矩项目按页展示（每页 6 个），可翻页并标记已绑定项目', async (t) => {
+  const dom = installDom();
+  t.after(() => dom.window.close());
+  const container = dom.window.document.getElementById('root')!;
+  const root = createRoot(container);
+  const projects = Array.from({ length: 14 }, (_, i) => ({
+    id: 100 + i,
+    name: `短剧项目 ${100 + i}`,
+    workflow: 1,
+    type: 1,
+    styleType: 2,
+    coverUrl: '',
+    imgCount: i + 1,
+    videoCount: 0,
+    updatedAt: '2026-12-22 11:29:29',
+    workbenchUrl: 'https://example.invalid'
+  }));
+  const viewWithBound = {
+    ...view(['剧本甲.txt']),
+    selectedProject: { id: 103, name: '短剧项目 103' }
+  } as StudioViewSnapshot;
+  const { props, calls, args } = makeProps({ projects: projects as never, view: viewWithBound });
+  await act(async () => {
+    root.render(React.createElement(SetupSection, props));
+  });
+  const rows = () => [...container.querySelectorAll('.jx-project-row')] as HTMLButtonElement[];
+  assert.equal(rows().length, 6);
+  assert.match(container.querySelector('.jx-project-pager')?.textContent ?? '', /第 1–6 个 · 共 14 个/);
+  assert.match(container.textContent ?? '', /短剧项目 100 #100/);
+  assert.equal(rows()[3]?.getAttribute('data-active'), 'true');
+  assert.match(rows()[3]?.textContent ?? '', /已绑定/);
+  assert.equal(rows()[0]?.getAttribute('data-active'), 'false');
+
+  await act(async () => {
+    buttonByText(container, '上一页').click();
+  });
+  assert.equal(buttonByText(container, '上一页').disabled, true);
+
+  await act(async () => {
+    buttonByText(container, '下一页').click();
+  });
+  assert.equal(rows().length, 6);
+  assert.equal(rows()[0]?.textContent?.includes('短剧项目 106'), true);
+  assert.match(container.querySelector('.jx-project-pager')?.textContent ?? '', /第 7–12 个 · 共 14 个/);
+
+  await act(async () => {
+    buttonByText(container, '下一页').click();
+  });
+  assert.equal(rows().length, 2);
+  assert.match(container.querySelector('.jx-project-pager')?.textContent ?? '', /第 13–14 个 · 共 14 个/);
+  assert.equal(buttonByText(container, '下一页').disabled, true);
+
+  await act(async () => {
+    rows()[0]!.click();
+  });
+  assert.equal(calls.at(-1), 'handleSelectProject');
+  assert.deepEqual(args.at(-1), [112]);
+  await act(async () => root.unmount());
+});
+
+test('设置区组件：载入制作工程显示当前工程状态与恢复工程入口', async (t) => {
+  const dom = installDom();
+  t.after(() => dom.window.close());
+  const container = dom.window.document.getElementById('root')!;
+  const root = createRoot(container);
+  const withRestored = {
+    ...view(['剧本甲.txt']),
+    restored: [
+      { path: 'D:/tmp/restore-1', projectId: 7, name: '测试项目', restoredRevision: 'rev-1' },
+      { path: 'D:/tmp/restore-2', projectId: 8, name: '另一个项目', restoredRevision: 'rev-2' }
+    ],
+    recent: []
+  } as StudioViewSnapshot;
+  const { props, calls, args } = makeProps({ view: withRestored });
+  await act(async () => {
+    root.render(React.createElement(SetupSection, props));
+  });
+  const source = container.querySelector('.jx-setup-source')!;
+  assert.match(source.textContent ?? '', /已载入工程/);
+  assert.match(source.querySelector('.jx-workspace-status')?.textContent ?? '', /D:\/tmp\/demo/);
+  assert.equal(source.querySelectorAll('.jx-restored').length, 2);
+  assert.match(source.querySelector('.jx-restored')?.textContent ?? '', /#7 · 测试项目/);
+  await act(async () => {
+    (source.querySelector('.jx-restored') as HTMLButtonElement).click();
+  });
+  assert.equal(calls.at(-1), 'loadWorkspaceFolder');
+  assert.deepEqual(args.at(-1), ['D:/tmp/restore-1']);
+  assert.equal(buttonByText(container, '载入').className.includes('jx-btn-primary'), true);
+  await act(async () => root.unmount());
+});
