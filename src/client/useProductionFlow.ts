@@ -457,8 +457,26 @@ export function useProductionFlow({
     }
   };
 
-  const logAuto = (type: string, message: string, extra: Record<string, unknown> = {}) => {
-    void invoke('auto_log', { type, message, ...extra }).catch(() => undefined);
+  const invokeAuto = async <T>(action: string, args: Record<string, unknown>): Promise<T> => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return (await invoke(action, args)) as T;
+      } catch (err) {
+        if (attempt < 30 && /操作进行中|请稍候/.test(err instanceof Error ? err.message : String(err))) {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          continue;
+        }
+        throw err;
+      }
+    }
+  };
+
+  const logAuto = async (type: string, message: string, extra: Record<string, unknown> = {}) => {
+    try {
+      await invokeAuto('auto_log', { type, message, ...extra });
+    } catch {
+      /* audit logging never blocks or breaks the production loop */
+    }
   };
 
   const publishAuto = (run: AutoRun, phase: string, message: string, error = '') =>
@@ -478,19 +496,24 @@ export function useProductionFlow({
     });
 
   const autoLoop = async (run: AutoRun) => {
-    const finish = (phase: 'done' | 'paused' | 'error', message: string, error = '') => {
+    const finish = async (phase: 'done' | 'paused' | 'error', message: string, error = '') => {
       run.running = false;
       run.stopRequested = false;
       run.finished = phase === 'done';
       run.paused = phase !== 'done';
       publishAuto(run, phase, message, error);
-      logAuto(phase === 'done' ? 'run_done' : phase === 'error' ? 'run_error' : 'run_paused', message, {
+      await await logAuto(phase === 'done' ? 'run_done' : phase === 'error' ? 'run_error' : 'run_paused', message, {
         ...(error ? { error } : {}),
         spent: run.spent
       });
       setJobReport({ summary: `全自动制作：${message}`, errors: error ? [error] : [] });
     };
 
+    await await logAuto(
+      'run_start',
+      `${run.submitted > 0 ? '继续' : '开始'}全自动制作：每批 ${run.batchLimit} 段 · 每批积分上限 ${run.batchBudgetLimit} · 总预算 ${run.budgetLimit > 0 ? `${run.budgetLimit} 积分` : '不限'}`,
+      { spent: run.spent }
+    );
     let snapshot = await refresh();
     for (let guard = 0; guard < 5000; guard++) {
       if (!run.running || run.stopRequested || run.finished) break;
@@ -500,16 +523,16 @@ export function useProductionFlow({
         if (!snapshot) continue;
       }
       if (latest.current.dirty || latest.current.historical) {
-        finish('paused', '工程有未保存修改或处于历史版本，已暂停');
+        await finish('paused', '工程有未保存修改或处于历史版本，已暂停');
         return;
       }
       if (!snapshot.selectedProject) {
-        finish('error', '尚未选择灵矩项目');
+        await finish('error', '尚未选择灵矩项目');
         return;
       }
       const plan = snapshot.plan;
       if (!plan) {
-        finish('error', '当前工程没有编排');
+        await finish('error', '当前工程没有编排');
         return;
       }
       const projectId = snapshot.selectedProject.id;
@@ -526,7 +549,7 @@ export function useProductionFlow({
         await pauseAutoSleep(8000, run);
         if (!run.running || run.stopRequested) break;
         try {
-          await invoke('sync_report', { pollOnly: true, projectId });
+          await invokeAuto('sync_report', { pollOnly: true, projectId });
         } catch {
           /* transient network error: retry on the next loop */
         }
@@ -548,7 +571,7 @@ export function useProductionFlow({
       if (needTail.length) {
         publishAuto(run, 'extracting', `正在通过灵矩 CDN 自动提取并上传 ${needTail.length} 个续接尾帧…`);
         try {
-          const res = (await invoke('sync_report', {
+          const res = (await invokeAuto('sync_report', {
             downloadVideos: true,
             projectId,
             outputDir: latest.current.outputDirInput.trim() || undefined
@@ -556,7 +579,7 @@ export function useProductionFlow({
           snapshot = (await refresh()) ?? snapshot;
           const uploadedTails = res.extractedTails.filter((r) => r.uploadedUrl).length;
           const unlockedShots = res.extractedTails.filter((r) => r.nextShotId).length;
-          logAuto(
+          await logAuto(
             'tail_extracted',
             `自动提取尾帧 ${res.extractedTails.length} 个，已上传 ${uploadedTails}，新解锁 ${unlockedShots} 段`,
             {
@@ -569,7 +592,7 @@ export function useProductionFlow({
             errors: res.errors
           });
         } catch (err) {
-          finish(
+          await finish(
             'paused',
             `自动提取尾帧失败：${err instanceof Error ? err.message : String(err)}`,
             err instanceof Error ? err.message : String(err)
@@ -608,7 +631,7 @@ export function useProductionFlow({
           continue;
         }
         if (last && last.status === 'submission_unknown') {
-          finish('error', `镜头 ${shot.id} 的提交结果待核对，请先在灵矩平台核对后再继续`, `待核对：${shot.id}`);
+          await finish('error', `镜头 ${shot.id} 的提交结果待核对，请先在灵矩平台核对后再继续`, `待核对：${shot.id}`);
           return;
         }
         if (!prod.eligible.has(shot.id)) continue;
@@ -630,14 +653,14 @@ export function useProductionFlow({
         }
         const allDone = plan.shots.every((shot) => prod.statusOf(shot) === 'done');
         if (allDone) {
-          finish(
+          await finish(
             'done',
             `整份计划 ${plan.shots.length} 段已全部成功（累计提交 ${run.submitted} 段 · ${run.spent} 积分）`
           );
           return;
         }
         const remaining = plan.shots.filter((shot) => prod.statusOf(shot) !== 'done').length;
-        finish(
+        await finish(
           'paused',
           `暂无可自动生成的镜头，剩余 ${remaining} 段${run.fatalErrors.length ? `；需人工处理：${run.fatalErrors.slice(0, 5).join('；')}` : '（等待依赖、缺图或阻塞）'}`
         );
@@ -653,13 +676,13 @@ export function useProductionFlow({
           `核价 ${batch.length} 段：${batch.join('、')}（已提交 ${run.submitted} 段 · ${run.spent}${run.budgetLimit ? ` / ${run.budgetLimit}` : ''} 积分）`
         );
         try {
-          quote = (await invoke('quote_batch', {
+          quote = (await invokeAuto('quote_batch', {
             revision: plan.revision,
             shotIds: batch,
             projectId
           })) as BatchQuote;
         } catch (err) {
-          finish(
+          await finish(
             'paused',
             `核价失败：${err instanceof Error ? err.message : String(err)}`,
             err instanceof Error ? err.message : String(err)
@@ -671,7 +694,7 @@ export function useProductionFlow({
         const dropped = batch[batch.length - 1]!;
         batch = batch.slice(0, -1);
         quote = null;
-        logAuto(
+        await logAuto(
           'batch_trim',
           `本批核价 ${overPoints} 积分超过每批上限 ${run.batchBudgetLimit}，自动移除 ${dropped} 后重算（剩余 ${batch.length} 段）`,
           { shotIds: [dropped], totalPoints: overPoints, spent: run.spent }
@@ -679,14 +702,14 @@ export function useProductionFlow({
       }
       if (run.stopRequested || !run.running) break;
       if (!quote) {
-        finish(
+        await finish(
           'paused',
           `单段核价已超过每批积分上限 ${run.batchBudgetLimit} 积分，已暂停；请提高每批积分上限或调整模型/时长`
         );
         return;
       }
       if (run.budgetLimit > 0 && run.spent + quote.totalPoints > run.budgetLimit) {
-        finish(
+        await finish(
           'paused',
           `总预算不足已暂停：本批需要 ${quote.totalPoints} 积分，已花费 ${run.spent} / 总预算 ${run.budgetLimit} 积分；提高预算后点「继续全自动制作」`
         );
@@ -699,12 +722,12 @@ export function useProductionFlow({
         failed: Array<{ shotId: string; error: string }>;
       };
       try {
-        res = (await invoke('submit_batch', {
+        res = (await invokeAuto('submit_batch', {
           token: quote.token,
           maxBudgetPoints: quote.totalPoints
         })) as typeof res;
       } catch (err) {
-        finish(
+        await finish(
           'paused',
           `提交失败：${err instanceof Error ? err.message : String(err)}`,
           err instanceof Error ? err.message : String(err)
@@ -724,7 +747,7 @@ export function useProductionFlow({
           retry.count += 1;
           retry.nextAt = Date.now() + Math.min(5 * 60_000, 30_000 * 2 ** Math.min(4, retry.count - 1));
           run.retries.set(item.shotId, retry);
-          logAuto(
+          await logAuto(
             'retry_scheduled',
             `${item.shotId} 请求频繁，已安排 ${Math.round((retry.nextAt - Date.now()) / 1000)} 秒后自动重试`,
             {
@@ -737,7 +760,7 @@ export function useProductionFlow({
           run.fatalErrors.push(`${item.shotId}：${item.error}`);
         }
       }
-      logAuto(
+      await logAuto(
         'batch_submitted',
         `自动提交 ${res.submitted.length} 段${res.failed.length ? `，失败/未受理 ${res.failed.length} 段` : ''}（本批 ${charged} 积分，累计 ${run.spent} 积分）`,
         {
@@ -761,6 +784,7 @@ export function useProductionFlow({
       run.stopRequested = false;
       run.paused = !run.finished;
       publishAuto(run, 'paused', `已暂停（已提交 ${run.submitted} 段 · ${run.spent} 积分）`);
+      await logAuto('run_paused', `已暂停（已提交 ${run.submitted} 段 · ${run.spent} 积分）`, { spent: run.spent });
     }
   };
 
@@ -805,11 +829,6 @@ export function useProductionFlow({
     // Clear stale per-batch selection/quote so finished shots never linger.
     setQuote(null);
     setChecked(new Set());
-    logAuto(
-      'run_start',
-      `开始全自动制作：每批 ${run.batchLimit} 段 · 每批积分上限 ${run.batchBudgetLimit} · 总预算 ${run.budgetLimit > 0 ? `${run.budgetLimit} 积分` : '不限'}`,
-      { spent: run.spent }
-    );
     publishAuto(
       run,
       'starting',
@@ -822,7 +841,6 @@ export function useProductionFlow({
     const run = autoRef.current;
     if (!run?.running) return;
     run.stopRequested = true;
-    logAuto('pause_requested', `用户请求暂停（已提交 ${run.submitted} 段 · ${run.spent} 积分）`, { spent: run.spent });
     publishAuto(run, 'pausing', '正在暂停…');
   };
 
