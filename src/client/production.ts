@@ -49,6 +49,24 @@ export function selectionFor(rows: ShotPlan[], mode: 'trial' | 'all' | 'none'): 
   return new Set((mode === 'trial' ? rows.slice(0, 1) : mode === 'all' ? rows : []).map((s) => s.id));
 }
 
+/**
+ * One-click next shot per scene: the first currently generatable shot (eligible)
+ * of each scene. When a scene's first shot is already done, this automatically
+ * picks its unlocked continuation instead.
+ */
+export function nextShotsPerScene(rows: ShotPlan[], eligible: Set<string>): string[] {
+  const pickedScenes = new Set<string>();
+  const picks: string[] = [];
+  for (const row of rows) {
+    const scene = row.scene || row.id.split('.')[0] || row.id;
+    if (pickedScenes.has(scene)) continue;
+    if (!eligible.has(row.id)) continue;
+    pickedScenes.add(scene);
+    picks.push(row.id);
+  }
+  return picks;
+}
+
 /** Only a short, explicit task card goes into the composer. Never send or auto-submit. */
 export function directionDraft(plan: ProjectPlan, ids: string[]): string {
   const target = JSON.stringify({

@@ -4,7 +4,7 @@ import type { IssueReportExport, ProjectPlan, ShotPlan, StudioViewSnapshot } fro
 import { EpisodeStrip, Glyph, Notes, ReferenceWall, ShotHeading, type Page } from './Director.tsx';
 import { ShotBrowser } from './ShotBrowser.tsx';
 import { StageCanvas } from './StageCanvas.tsx';
-import { productionState } from './production.ts';
+import { nextShotsPerScene, productionState, selectionFor } from './production.ts';
 import type { Translate } from './translations.ts';
 
 export interface BoardSectionProps {
@@ -113,6 +113,7 @@ export function BoardSection(props: BoardSectionProps) {
     setError,
     section
   } = props;
+  const perScene = nextShotsPerScene(rows, state.eligible);
   return h(
     'section',
     section('board'),
@@ -399,6 +400,17 @@ export function BoardSection(props: BoardSectionProps) {
                 h('strong', null, activeShot.id)
               ),
               h('span', { className: 'jx-grow jx-muted' }, `${t('marked')} ${checked.size} / ${rows.length}`),
+              action(
+                `全选可生成 (${state.available.length})`,
+                () => changeSelection(selectionFor(state.available, 'all')),
+                busy || dirty || historical || !state.available.length
+              ),
+              action(
+                `勾选各场下一段 (${perScene.length})`,
+                () => changeSelection(new Set(perScene)),
+                busy || dirty || historical || !perScene.length
+              ),
+              action('清空已选', () => changeSelection(new Set()), busy || dirty || historical || !checked.size),
               action(t('production') + ' →', () => go('production'), dirty)
             )
         )

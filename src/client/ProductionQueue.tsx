@@ -365,6 +365,8 @@ function ScopedQueue({
               'div',
               { className: 'jx-row' },
               h('strong', { className: 'jx-grow' }, row.id),
+              row.previous && h('span', { className: 'jx-badge' }, t('续前段', 'Continues')),
+              row.status === 'tail' && h('span', { className: 'jx-badge' }, t('待尾帧', 'Awaiting frame')),
               row.canRetry &&
                 button(
                   t('单独勾选', 'Select only'),

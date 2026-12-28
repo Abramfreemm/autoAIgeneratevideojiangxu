@@ -63,7 +63,16 @@ async function main() {
   // Copy prompt templates beside dist for runtime loading
   await cp(resolve(root, 'templates'), resolve(distDir, 'templates'), { recursive: true });
 
-  console.log('Build succeeded: dist/host.js, dist/client.js, dist/templates/');
+  // Bundle ffmpeg beside dist so tail-frame extraction works without a system install.
+  const ffmpegSource = resolve(root, 'vendor', 'ffmpeg', 'win32-x64', 'ffmpeg.exe');
+  if (existsSync(ffmpegSource)) {
+    await mkdir(resolve(distDir, 'ffmpeg'), { recursive: true });
+    await cp(ffmpegSource, resolve(distDir, 'ffmpeg', 'ffmpeg.exe'));
+  } else {
+    console.warn('Warning: vendor/ffmpeg/win32-x64/ffmpeg.exe not found; tail extraction will require system ffmpeg.');
+  }
+
+  console.log('Build succeeded: dist/host.js, dist/client.js, dist/templates/, dist/ffmpeg/');
 }
 
 main().catch((err) => {

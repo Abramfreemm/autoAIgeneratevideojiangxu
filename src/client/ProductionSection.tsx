@@ -3,7 +3,7 @@ import * as React from 'react';
 import type { BatchQuote, ProjectPlan, ShotPlan, StudioViewSnapshot } from '../shared/types.ts';
 import { Glyph, type Page } from './Director.tsx';
 import { ProductionQueue } from './ProductionQueue.tsx';
-import { productionState } from './production.ts';
+import { nextShotsPerScene, productionState } from './production.ts';
 import type { JobReport } from './VideoJobs.tsx';
 import type { Translate } from './translations.ts';
 
@@ -77,6 +77,8 @@ export function ProductionSection(props: ProductionSectionProps) {
     quoteRef,
     section
   } = props;
+  const perScene = plan ? nextShotsPerScene(rows, state.eligible) : [];
+  const waitingTail = rows.filter((r) => r.issues.some((i) => i.code === 'WAITING_TAIL_FRAME')).length;
   return h(
     'section',
     section('production'),
@@ -98,7 +100,12 @@ export function ProductionSection(props: ProductionSectionProps) {
           'div',
           { className: 'jx-row jx-batch-picks' },
           action(t('trial'), () => select('trial'), dirty || !state.available.length),
-          action(`${t('all')} (${state.available.length})`, () => select('all'), !state.available.length),
+          action(`全选可生成 (${state.available.length})`, () => select('all'), !state.available.length),
+          action(
+            `勾选各场下一段 (${perScene.length})`,
+            () => setChecked(new Set(perScene)),
+            busy || dirty || historical || !perScene.length
+          ),
           action(t('clear'), () => select('none'), !checked.size),
           h(
             'strong',
@@ -106,13 +113,25 @@ export function ProductionSection(props: ProductionSectionProps) {
             `${t('marked')} ${checked.size} / ${rows.length}${checked.size === 1 ? ` · ${[...checked][0]}` : ''}`
           )
         ),
+        h(
+          'div',
+          { className: 'jx-muted jx-batch-summary' },
+          `可生成 ${state.available.length} 段 · 已成功 ${state.succeeded.size} 段 · 待尾帧 ${waitingTail} 段（这些段要先完成前段并提取尾帧）`
+        ),
         h('div', { className: 'jx-muted' }, t('pickHint')),
         checked.size > 0 &&
           h(
             'details',
             { className: 'jx-selected-list' },
             h('summary', null, `已选镜头（${checked.size}）`),
-            [...checked].map((id) => h('span', { key: id, className: 'jx-badge' }, id))
+            [...checked].map((id) =>
+              h(
+                'span',
+                { key: id, className: 'jx-badge' },
+                id,
+                rows.find((r) => r.id === id)?.previousShotId ? ' · 续前段' : ''
+              )
+            )
           ),
         configChanged && h('div', { className: 'jx-warn' }, t('configDirty')),
         plan.mode === 'workbench' && rows.some((r) => Boolean(r.previousShotId))

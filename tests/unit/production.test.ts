@@ -110,3 +110,20 @@ test('精修前段使旧尾帧失效并沿连续镜头传播，不影响其他�
   assert.ok(result.shots.slice(1, 3).every((s) => s.issues.some((i) => i.code === 'WAITING_TAIL_FRAME')));
   assert.equal(result.shots[3]!.lineage, 'L4');
 });
+
+test('各场下一段自动勾选：每场取第一个可生成段，已完成的场自动落到续接段', async () => {
+  const { nextShotsPerScene, selectionFor } = await import('../../src/client/production.ts');
+  const rows = [
+    { id: '1-1.1', scene: '1-1', episode: 1, segmentNo: 1, lineage: 'a' },
+    { id: '1-1.2', scene: '1-1', episode: 1, segmentNo: 2, lineage: 'b', previousShotId: '1-1.1' },
+    { id: '1-2.1', scene: '1-2', episode: 1, segmentNo: 3, lineage: 'c' },
+    { id: '2-1.1', scene: '2-1', episode: 2, segmentNo: 1, lineage: 'd' }
+  ] as never as import('../../src/shared/types.ts').ShotPlan[];
+  // First pass: every scene's opening shot is generatable.
+  assert.deepEqual(nextShotsPerScene(rows, new Set(['1-1.1', '1-2.1', '2-1.1'])), ['1-1.1', '1-2.1', '2-1.1']);
+  // After 1-1.1 succeeded, its continuation becomes the pick for that scene.
+  assert.deepEqual(nextShotsPerScene(rows, new Set(['1-1.2', '1-2.1', '2-1.1'])), ['1-1.2', '1-2.1', '2-1.1']);
+  // Scenes with nothing generatable contribute nothing.
+  assert.deepEqual(nextShotsPerScene(rows, new Set(['2-1.1'])), ['2-1.1']);
+  assert.deepEqual([...selectionFor(rows, 'all')], ['1-1.1', '1-1.2', '1-2.1', '2-1.1']);
+});

@@ -331,6 +331,10 @@ export const APPLE_CSS = `
 .jx-root .jx-rhythm-auto strong { font-size:13px; font-weight:600; color:var(--jx-accent-text); white-space:nowrap; }
 .jx-root .jx-rhythm-auto small { font-size:11.5px; line-height:1.55; color:var(--jx-low); }
 
+.jx-root .jx-jobs-version[data-superseded=true] { color: var(--jx-low); background: color-mix(in srgb, var(--jx-ink) 7%, transparent); }
+.jx-root .jx-dock { flex-wrap: wrap; row-gap: 8px; }
+.jx-root .jx-dock .jx-btn { white-space: nowrap; }
+.jx-root .jx-batch-summary { padding-top: 2px; }
 /* Shot status badges: colored, high-contrast pills so awaiting-tail-frame shots stay obvious. */
 .jx-root .jx-shot-flags [data-status], .jx-root .jx-shot-summary-item { display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 600; background: color-mix(in srgb, var(--jx-status-tone, var(--jx-low)) 14%, var(--jx-surface)); color: color-mix(in srgb, var(--jx-status-tone, var(--jx-low)) 68%, var(--jx-ink)); }
 .jx-root .jx-shot-flags [data-status]::before { background: var(--jx-status-tone, var(--jx-low)); }

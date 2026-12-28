@@ -752,7 +752,10 @@ export async function syncOwnerJobs(
             job.updatedAt = Date.now();
             await ctx.repository.upsertJob(job);
           } catch (e) {
-            messagesPush(errors, `${job.shotId} 提帧失败：${e instanceof Error ? e.message : String(e)}`);
+            messagesPush(
+              errors,
+              `${job.shotId} 提帧失败（使用插件内置 ffmpeg，已从片尾向前查找可用帧）：${e instanceof Error ? e.message : String(e)}`
+            );
           }
         }
       }

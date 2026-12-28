@@ -31,6 +31,8 @@
 
 ## 目录结构
 
+> 1.5.0：插件已内置 Windows x64 ffmpeg（`dist/ffmpeg/ffmpeg.exe`），尾帧提取无需另装任何软件；尾帧提取会自动跳过片尾黑帧/纯色帧并向前回退查找可用帧。镜头表与生产队列支持「全选可生成」「勾选各场下一段」批量勾选。
+
 详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)、[docs/STATE_MACHINE.md](docs/STATE_MACHINE.md)、[docs/RHYTHM.md](docs/RHYTHM.md)（镜头节奏规则）与 [docs/API_CONTRACT.md](docs/API_CONTRACT.md)。
 
 ## 开发与构建

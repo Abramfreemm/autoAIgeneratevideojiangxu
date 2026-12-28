@@ -41,7 +41,8 @@ const paths = {
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6',
   watch: 'M6 4v16l14-8z',
   earlier: 'M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l3 2',
-  local: 'M3 5h7l2 2h9v13H3zM3 10h18'
+  local: 'M3 5h7l2 2h9v13H3zM3 10h18',
+  superseded: 'M20 5v5h-5M20 10a8.2 8.2 0 1 0-.7 6'
 };
 function icon(name: keyof typeof paths, size = 16) {
   return (
@@ -61,7 +62,7 @@ function icon(name: keyof typeof paths, size = 16) {
   );
 }
 
-const sections = ['unknown', 'active', 'failed', 'done'] as const;
+const sections = ['unknown', 'active', 'failed', 'superseded', 'done'] as const;
 type Group = (typeof sections)[number];
 type Version = 'all' | 'current' | 'earlier';
 const groupFor = {
@@ -120,7 +121,15 @@ function indexReceipts(jobs: VideoJobRecord[], rows: ShotPlan[]) {
   const ready: string[] = [];
   let earlierCount = 0,
     unconfirmed = 0;
-  const entries = jobs.map((job) => {
+  const entries: Array<{
+    job: VideoJobRecord;
+    shot: ShotPlan | undefined;
+    earlier: boolean;
+    media: string | undefined;
+    text: string;
+    group: Group;
+    superseded: boolean;
+  }> = jobs.map((job) => {
     const shot = byId.get(job.shotId);
     const earlier = !shot || shot.lineage !== job.lineage;
     const media =
@@ -140,8 +149,27 @@ function indexReceipts(jobs: VideoJobRecord[], rows: ShotPlan[]) {
       .join(' ')
       .normalize('NFKC')
       .toLowerCase();
-    return { job, shot, earlier, media, text, group: groupFor[job.status] };
+    const group: Group = groupFor[job.status];
+    return { job, shot, earlier, media, text, group: group as Group, superseded: false };
   });
+  // A failed or rejected attempt is superseded once a newer attempt for the same
+  // shot and version succeeded: keep the history, but stop showing it as a failure.
+  const successAt = new Map<string, number>();
+  const timeOf = (job: VideoJobRecord) => job.updatedAt ?? job.createdAt ?? 0;
+  for (const job of jobs) {
+    if (job.status !== 'succeeded' || !job.lineage) continue;
+    const key = `${job.shotId}:${job.lineage}`;
+    successAt.set(key, Math.max(successAt.get(key) ?? 0, timeOf(job)));
+  }
+  for (const entry of entries) {
+    const { job } = entry;
+    if (job.status !== 'failed' && job.status !== 'rejected') continue;
+    const succeededAt = successAt.get(`${job.shotId}:${job.lineage}`);
+    if (succeededAt !== undefined && succeededAt >= timeOf(job)) {
+      entry.group = 'superseded';
+      entry.superseded = true;
+    }
+  }
   return { entries, ready, earlierCount, unconfirmed };
 }
 type Receipt = ReturnType<typeof indexReceipts>['entries'][number];
@@ -153,7 +181,7 @@ function ReceiptRow({
   busy,
   onDownload
 }: Pick<Props, 't' | 'busy' | 'onDownload'> & { entry: Receipt; zh: boolean }) {
-  const { job, shot, earlier, media } = entry;
+  const { job, shot, earlier, media, superseded } = entry;
   const accepted = job.status === 'pending' || job.status === 'processing';
   const timestamp = new Date(job.createdAt).toLocaleString(zh ? 'zh-CN' : 'en');
   const context = [
@@ -174,6 +202,11 @@ function ReceiptRow({
           {earlier && icon('earlier', 13)}
           {earlier ? t('earlier') : zh ? '当前版' : 'Current'}
         </span>
+        {superseded && (
+          <span className="jx-jobs-version" data-superseded="true">
+            {zh ? '已被后续成功替代' : 'Superseded by later success'}
+          </span>
+        )}
       </div>
       <div className="jx-jobs-info">
         <div>{context.join(' · ')}</div>
@@ -261,13 +294,14 @@ function ReceiptPanel({
     ({ earlier, text }) =>
       (version === 'all' || earlier === (version === 'earlier')) && terms.every((term) => text.includes(term))
   );
-  const counts = { all: matches.length, unknown: 0, active: 0, failed: 0, done: 0 };
+  const counts = { all: matches.length, unknown: 0, active: 0, failed: 0, superseded: 0, done: 0 };
   for (const entry of matches) counts[entry.group]++;
   const options = {
     all: zh ? '全部' : 'All',
     unknown: zh ? '待核对' : 'Unconfirmed',
     active: zh ? '进行中' : 'Active',
     failed: zh ? '失败 / 未受理' : 'Failed / rejected',
+    superseded: zh ? '已重试成功' : 'Retried',
     done: t('succeeded')
   };
   const results = status === 'all' ? matches : matches.filter((entry) => entry.group === status);

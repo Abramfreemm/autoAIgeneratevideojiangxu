@@ -1,14 +1,93 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile, realpath, lstat } from 'node:fs/promises';
-import { join, resolve, sep } from 'node:path';
+import { join, resolve, sep, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { sha256Hex } from '../shared/crypto.ts';
 import { JiangxuError } from '../shared/errors.ts';
 import { detectMediaFormat, isTrustedMediaUrl } from '../shared/media-domains.ts';
 
 const execFileAsync = promisify(execFile);
+
+const FFMPEG_EXE = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+/** Seek back from the end: last frame first, then earlier frames until one is usable. */
+const TAIL_OFFSETS = [0, 0.2, 0.5, 1.0, 1.5, 2.0, 3.0, 5.0, 8.0];
+
+/** Seconds of video duration, used to widen the backward search on long clips. */
+async function probeVideoDuration(executable: string, videoPath: string): Promise<number | undefined> {
+  try {
+    const result = await execFileAsync(executable, ['-hide_banner', '-i', videoPath], {
+      windowsHide: true,
+      timeout: 30_000
+    });
+    return parseDuration(String(result.stderr));
+  } catch (err) {
+    const stderr = (err as { stderr?: string | Buffer }).stderr;
+    return stderr ? parseDuration(String(stderr)) : undefined;
+  }
+}
+
+function parseDuration(output: string): number | undefined {
+  const match = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(output);
+  if (!match) return undefined;
+  const seconds = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+}
+
+/** Search from the last frame backwards; widen to 80% of the clip for long black tails. */
+function tailOffsets(duration?: number): number[] {
+  if (!duration) return TAIL_OFFSETS;
+  const limit = Math.min(20, duration * 0.8);
+  const dynamic = [0.25, 0.4, 0.6, 0.8].map((share) => Number((duration * share).toFixed(1)));
+  return [...new Set([...TAIL_OFFSETS, ...dynamic].filter((offset) => offset <= limit))].sort((a, b) => a - b);
+}
+
+/** Bundled ffmpeg shipped with the plugin, so extraction works without a system install. */
+function bundledFfmpegCandidates(): string[] {
+  const here = dirname(fileURLToPath(import.meta.url));
+  return [
+    join(here, 'ffmpeg', FFMPEG_EXE),
+    join(here, '..', 'ffmpeg', FFMPEG_EXE),
+    join(here, '..', 'vendor', 'ffmpeg', 'win32-x64', FFMPEG_EXE),
+    join(here, '..', '..', 'vendor', 'ffmpeg', 'win32-x64', FFMPEG_EXE),
+    join(process.cwd(), 'vendor', 'ffmpeg', 'win32-x64', FFMPEG_EXE)
+  ];
+}
+
+export function bundledFfmpegPath(): string | undefined {
+  return bundledFfmpegCandidates().find((candidate) => existsSync(candidate));
+}
+
+/** Explicit path wins; otherwise use the bundled binary; fall back to PATH/env. */
+const fpsModeSupport = new Map<string, Promise<boolean>>();
+/** -fps_mode exists from ffmpeg 5.1; older (smaller bundled) builds use -vsync passthrough. */
+function supportsFpsMode(executable: string): Promise<boolean> {
+  let cached = fpsModeSupport.get(executable);
+  if (!cached) {
+    cached = execFileAsync(executable, ['-hide_banner', '-version'], { windowsHide: true, timeout: 15_000 })
+      .then(({ stdout }) => {
+        const match = /ffmpeg version n?(\d+)\.(\d+)/i.exec(String(stdout));
+        if (!match) return true;
+        const major = Number(match[1]);
+        const minor = Number(match[2]);
+        return major > 5 || (major === 5 && minor >= 1);
+      })
+      .catch(() => true);
+    fpsModeSupport.set(executable, cached);
+  }
+  return cached;
+}
+
+export function resolveFfmpegPath(configured?: string): string {
+  const value = configured?.trim();
+  if (value && value !== 'ffmpeg' && value !== FFMPEG_EXE) return value;
+  const bundled = bundledFfmpegPath();
+  if (bundled) return bundled;
+  if (value) return value;
+  return process.env.JIANGXU_FFMPEG?.trim() || 'ffmpeg';
+}
 
 export interface TailFrameExtractionResult {
   relativePath: string;
@@ -69,9 +148,10 @@ export async function extractTailFrameFromBuffer(
   videoBuffer: Buffer,
   workspaceRoot: string,
   planDir: string,
-  ffmpegPath = process.env.JIANGXU_FFMPEG || 'ffmpeg',
+  ffmpegPath?: string,
   tailFileName?: string
 ): Promise<TailFrameExtractionResult> {
+  const executable = resolveFfmpegPath(ffmpegPath);
   const targetDir = await prepareDirectory(workspaceRoot, planDir);
   const tmpDir = await mkdtemp(join(targetDir, 'tail-'));
   const videoPath = join(tmpDir, 'source.mp4');
@@ -84,7 +164,9 @@ export async function extractTailFrameFromBuffer(
       createWriteStream(videoPath, { flags: 'wx' })
     );
 
-    const offsets = [0, 0.2, 0.5, 1.0];
+    const fpsMode = await supportsFpsMode(executable);
+    const duration = await probeVideoDuration(executable, videoPath);
+    const offsets = tailOffsets(duration);
     let lastError: unknown;
     for (const offset of offsets) {
       const outPath = join(tmpDir, `tail-${offset}.png`);
@@ -105,17 +187,16 @@ export async function extractTailFrameFromBuffer(
         // Preserve the actual last frame on the first pass. On a black end,
         // take ONE frame at the earlier timestamp instead of decoding to EOF again.
         ...(offset > 0 ? ['-frames:v', '1'] : []),
-        '-fps_mode',
-        'passthrough',
+        ...(fpsMode ? ['-fps_mode', 'passthrough'] : ['-vsync', 'passthrough']),
         '-update',
         '1',
         '-y',
         outPath
       ];
       try {
-        await execFileAsync(ffmpegPath, args, { windowsHide: true, timeout: 120_000 });
+        await execFileAsync(executable, args, { windowsHide: true, timeout: 120_000 });
         const frameCheck = await execFileAsync(
-          ffmpegPath,
+          executable,
           ['-nostdin', '-v', 'error', '-i', outPath, '-vf', 'scale=24:24,format=gray', '-f', 'rawvideo', '-'],
           { windowsHide: true, timeout: 60_000, encoding: 'buffer' }
         );
@@ -126,7 +207,7 @@ export async function extractTailFrameFromBuffer(
         const maxVal = Math.max(...raw);
         const minVal = Math.min(...raw);
         if (maxVal <= 20 || maxVal - minVal <= 10) {
-          throw new Error('尾帧近乎全黑或纯色');
+          throw new Error(offset === 0 ? '尾帧近乎全黑或纯色' : `向前 ${offset} 秒的帧仍近乎全黑或纯色`);
         }
         const bytes = await readFile(outPath);
         const digest = sha256Hex(bytes);
@@ -146,9 +227,14 @@ export async function extractTailFrameFromBuffer(
         lastError = err;
       }
     }
+    const errno = (lastError as NodeJS.ErrnoException | undefined)?.code;
+    const missingFfmpeg = errno === 'ENOENT';
+    const shown = lastError instanceof Error ? lastError.message.slice(-200) : String(lastError);
     throw new JiangxuError(
       'CONTINUITY_EXTRACT_ERROR',
-      `尾帧提取失败（可能为黑帧、纯色、下载失败或未安装 ffmpeg）：${lastError instanceof Error ? lastError.message.slice(-200) : String(lastError)}`
+      missingFfmpeg
+        ? `尾帧提取失败：找不到可用的 ffmpeg（应使用插件内置的 vendor/ffmpeg/win32-x64/ffmpeg.exe，或设置 JIANGXU_FFMPEG）：${shown}`
+        : `尾帧提取失败（已从片尾向前查找最多 ${offsets.at(-1) ?? TAIL_OFFSETS.at(-1)} 秒，仍为黑帧、纯色或读取失败）：${shown}`
     );
   } finally {
     await rm(tmpDir, { recursive: true, force: true }).catch(() => {});

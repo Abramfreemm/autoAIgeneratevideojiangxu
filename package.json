@@ -1,6 +1,6 @@
 {
   "name": "dsh-jiangxu-studio",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "匠序 Jiangxu Studio · 短剧分镜、素材监看、站位调度与批次制作",
   "license": "MIT",
   "keywords": [
@@ -30,7 +30,8 @@
     "docs",
     "templates",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "dist/ffmpeg"
   ],
   "engines": {
     "node": ">=22.19.0",
