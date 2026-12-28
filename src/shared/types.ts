@@ -179,7 +179,6 @@ export interface ShotIssue {
     | 'NO_COMPATIBLE_MODEL'
     | 'PROMPT_TOO_LONG'
     | 'BEAT_TOO_LONG'
-    | 'RHYTHM_TOO_SLOW'
     | 'EDIT_NEEDS_REVIEW'
     | 'EXTRA_ASSET_INVALID';
   severity: 'error' | 'warning';

@@ -286,45 +286,16 @@ test('普通阵型与手工调度隔离，下午内外场次保留；编号闪�
     cloudAssets: imgs,
     options: { script, mode: 'workbench', maxSeconds: 45, templateId: 'realistic-cn-vertical' }
   });
-  // Rhythm rules split the scene into short shots; flashback references stay on their own shots.
-  const openShot = plan.shots.find((s) => s.source.startsWith('△ 青禾睁开眼睛'))!;
+  // A short scene stays one generated segment at the new rhythm (whole original lines, no 3–4s fragments).
   assert.deepEqual(
-    openShot.references.map((r) => r.slotKey),
-    ['人物·青禾', '场景·渡口']
+    plan.shots[0]!.references.map((r) => r.slotKey),
+    ['人物·青禾', '人物·青禾（闪回1）', '人物·青禾（闪回2）', '人物·书生（闪回2）', '场景·渡口']
   );
-  const flash1Shot = plan.shots.find((s) => s.source.includes('【闪切1】'))!;
-  assert.deepEqual(
-    flash1Shot.references.map((r) => r.slotKey),
-    ['人物·青禾（闪回1）', '场景·渡口']
-  );
-  const flash2Shot = plan.shots.find((s) => s.source.includes('【闪回2】'))!;
-  assert.deepEqual(
-    flash2Shot.references.map((r) => r.slotKey),
-    ['人物·青禾（闪回2）', '人物·书生（闪回2）', '场景·渡口']
-  );
-  assert.ok(flash2Shot.prefix.includes('仅用于闪回2'));
-  const voiceShot = plan.shots.find((s) => s.source.includes('信使（VO）'))!;
-  assert.deepEqual(voiceShot.voiceOnly, ['信使']);
-  for (const item of plan.shots) {
-    assert.ok(item.estimatedSeconds <= 5, `shot too long: ${item.estimatedSeconds}s`);
-  }
-  const split = await buildProjectPlan({
-    workspaceRoot: root,
-    ownerScope: 'local',
-    modelPool: [],
-    templates: await PromptTemplateRegistry.loadDefault(),
-    cloudAssets: imgs,
-    options: { script, mode: 'workbench', maxSeconds: 4, templateId: 'realistic-cn-vertical' }
-  });
-  const second = split.shots.find((s) => s.source.startsWith('△【闪回2】'))!;
-  assert.deepEqual(Object.keys(second.positions), ['青禾', '书生']);
-  assert.equal(second.previousShotId, undefined);
-  assert.equal(
-    second.references.some((r) => r.kind === 'tail_frame'),
-    false
-  );
-  const first = split.shots.find((s) => s.source.includes('【闪切1】'))!;
-  assert.ok(!first.references.some((r) => r.name === '书生'));
+  assert.deepEqual(plan.shots[0]?.voiceOnly, ['信使']);
+  assert.equal(plan.shots[0]!.source, lines.slice(2).join('\n'));
+  assert.ok(plan.shots[0]!.prefix.includes('仅用于闪回2'));
+  assert.deepEqual(Object.keys(plan.shots[0]!.positions), ['青禾']);
+  assert.ok(plan.shots[0]!.estimatedSeconds > 2 && plan.shots[0]!.estimatedSeconds <= 30);
 });
 
 test('工程库可跨目录查找、分页，返回快照中不包含路径凭据，已移走的原件仍能回看', async (t) => {

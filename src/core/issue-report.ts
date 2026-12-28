@@ -12,7 +12,6 @@ export const ISSUE_ACTION_HINTS: Record<string, string> = {
     '检查所选模型、时长、分辨率、画幅是否匹配当前模型能力；若镜头没有参考图，请至少绑定一张参考图或改用支持零参考图的模型。',
   BLOCKING_REVIEW_REQUIRED: '查看“读本复核”或工程内“校订.json”，修正该段站位/人物后重新编排。',
   BEAT_TOO_LONG: '缩短单句台词/动作，或提高“单段上限”后重新编排。',
-  RHYTHM_TOO_SLOW: '更换支持更短时长（≤6 秒）的模型，或接受该模型的最短时长。',
   PROMPT_TOO_LONG: '缩短分镜正文或调整模板/精简参考图后重新编排。',
   EXTRA_ASSET_INVALID: '重新选择该镜头的补充参考图。',
   DUPLICATE_ASSET: '更换重复的参考图，避免同一段重复使用同一素材。'

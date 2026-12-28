@@ -162,7 +162,7 @@ export function compileShotPrompt(input: CompilePromptInput): CompiledPromptOutp
   const axisSummary = formatAxisSummary(input.positions);
   const voiceLine = input.voiceOnly.length > 0 ? `仅声不入画：${input.voiceOnly.join('、')}。` : '';
   const contentChars = countContentChars(input.beats.map((b) => b.text).join('') || input.source);
-  const rhythmLine = `本镜节奏：${input.duration} 秒对应原文约 ${contentChars} 字（约 ${RHYTHM.charsPerSecond} 字/秒）；只演 1 个主要动作 + 最多 1 句台词，实时速度，不补空镜、不慢放、不长静止。`;
+  const rhythmLine = `本镜节奏：整段 ${input.duration} 秒对应原文约 ${contentChars} 字（约 ${RHYTHM.charsPerSecond} 字/秒）；请在镜内按节奏规则拆成 1.5–5 秒小镜头（平均 3–4 秒，每个小镜头 1 个主要动作 + 最多 1 句台词，不连续 3 个同景别，运镜只用固定/极慢推/轻微跟），实时速度，不补空镜、不慢放、不长静止。`;
 
   if (input.mode === 'workbench') {
     const isOverseasTable = input.template.promptLayout === 'overseas-shot-table';

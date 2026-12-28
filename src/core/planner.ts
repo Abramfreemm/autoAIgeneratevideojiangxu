@@ -109,12 +109,9 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
     : (modelPool.find((m) => m.modelCode === 'happywan-mv') ?? modelPool[0]);
 
   const modelMaxDuration = preferredModel?.duration.max ?? (options.mode === 'workbench' ? 45 : 15);
-  const requestedCap =
-    options.maxSeconds ??
-    (options.mode === 'workbench' ? Math.min(43, modelMaxDuration - 2) : Math.min(12, modelMaxDuration));
-  const effectiveCap = Math.max(4, Math.min(requestedCap, modelMaxDuration));
-  // Directing rhythm rules: each shot is 1.5–5s (never over 6s), regardless of how long the model could run.
-  const shotCap = Math.min(effectiveCap, RHYTHM.maxShotSeconds);
+  // Segment length follows the original text at ~12 chars/second: whole scenes stay together up to the
+  // rhythm segment limit (bounded by what the model can generate), never a fixed 30/45s choice.
+  const segmentCap = Math.max(4, Math.min(RHYTHM.maxSegmentSeconds, modelMaxDuration));
 
   // Group blocking stages by scene
   const stagesByScene = new Map<string, typeof blocking.stages>();
@@ -147,7 +144,7 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
             })
           }))
         : sceneStages;
-    const groups = segmentSceneWithDP(localizedStages, shotCap);
+    const groups = segmentSceneWithDP(localizedStages, segmentCap);
     const placeKey = normalizePlaceKey(firstStage.place);
     const characterMemory = new Map<string, CatalogAsset>();
 
@@ -399,11 +396,11 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
           message: '该段存在待修站位：请检查“读本复核”或工程“校订.json”，修正后重新编排'
         });
       }
-      if (group.estimatedSeconds > shotCap) {
+      if (group.estimatedSeconds > segmentCap) {
         issues.push({
           code: 'BEAT_TOO_LONG',
           severity: 'error',
-          message: `单句估算时长 ${group.estimatedSeconds}s 超出节奏上限 ${shotCap}s（目标 3–4 秒，最长不超过 6 秒）：请缩短该句或提高“单段上限”`
+          message: `本段估算时长 ${group.estimatedSeconds}s 超出单段上限 ${segmentCap}s（按原文约 12 字/秒自动计算）：请拆分本段或更换支持更长时长的模型`
         });
       }
 
@@ -430,7 +427,7 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
       // First compile with provisional modelCode to measure prompt length.
       // No 30/45s ladder: rhythm rules keep every shot to 1.5–5s and pick the shortest supported model duration.
       const provisionalModelCode = desiredProfile.modelCode ?? preferredModel?.modelCode ?? '';
-      const provisionalDuration = Math.max(RHYTHM.minShotSeconds, Math.ceil(group.estimatedSeconds));
+      const provisionalDuration = Math.max(1, Math.ceil(group.estimatedSeconds));
       const provisionalPrompt = compileShotPrompt({
         mode: options.mode,
         template,
@@ -466,13 +463,6 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
       const finalModelName = resolvedModel?.model.name ?? (modelPool.length ? '无匹配模型' : '待联网获取模型');
       const finalDuration = resolvedModel?.duration ?? provisionalDuration;
       const finalParams = resolvedModel?.params ?? {};
-      if (finalDuration > RHYTHM.hardMaxShotSeconds) {
-        issues.push({
-          code: 'RHYTHM_TOO_SLOW',
-          severity: 'warning',
-          message: `该模型最短时长 ${finalDuration}s 超过节奏上限 ${RHYTHM.hardMaxShotSeconds}s：请更换支持更短时长的模型以保持紧凑节奏`
-        });
-      }
 
       const compiled = compileShotPrompt({
         mode: options.mode,

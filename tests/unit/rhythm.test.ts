@@ -31,75 +31,67 @@ function stageWith(body: Array<[number, string]>): BlockingStageState {
   } as unknown as BlockingStageState;
 }
 
-const isDialogue = (text: string) => /^[^△▲：:]{1,30}[：:]/.test(text);
-const stripSpeaker = (text: string) => text.replace(/^△?[^\s△▲：:]{1,30}[：:]/, '');
-
-test('节奏规则：每秒 12 字估算并限制在 1.5–5 秒', () => {
+test('节奏规则：每行按 12 字/秒 + 0.25 秒停顿估算，不再封顶为 5 秒', () => {
   assert.equal(RHYTHM.charsPerSecond, 12);
   assert.equal(countContentChars('你好，世界！'), 4);
-  assert.equal(estimateSecondsByChars('字'.repeat(12)), 1.5);
-  assert.equal(estimateSecondsByChars('字'.repeat(36)), 3);
-  assert.equal(estimateSecondsByChars('字'.repeat(120)), 5);
-  assert.equal(estimateSecondsByChars('短'), 1.5);
-  assert.equal(estimateLineSeconds('甲：' + '字'.repeat(24)), 2);
-  assert.equal(estimateLineSeconds('△ ' + '字'.repeat(36)), 3);
+  assert.equal(estimateSecondsByChars('字'.repeat(24)), 2);
+  assert.equal(estimateLineSeconds('甲：' + '字'.repeat(24)), 2.25);
+  assert.equal(estimateLineSeconds('△ ' + '字'.repeat(36)), 3.25);
+  assert.ok(estimateLineSeconds('△ ' + '字'.repeat(120)) > 10);
 });
 
-test('节奏规则：超长台词拆成不超过 18 字的短句，超长动作按镜头上限拆分', () => {
-  const longLine = '甲：第一句话很长很长需要拆开才能符合节奏要求然后第二句也很长需要继续拆开来。';
-  const groups = segmentSceneWithDP([stageWith([[1, longLine]])], 45);
-  const units = groups.flatMap((g) => g.units);
-  assert.ok(units.length >= 2, 'long dialogue should be split');
-  for (const unit of units) {
-    assert.ok(unit.text.startsWith('甲：'), 'each chunk keeps the speaker prefix');
-    const content = stripSpeaker(unit.text).replace(/[\s\p{P}△▲]/gu, '');
-    assert.ok(Array.from(content).length <= 18, `chunk over 18 chars: ${unit.text}`);
-    assert.ok(unit.cost >= 1.5 && unit.cost <= 5);
-  }
-  assert.equal(units.map((u) => stripSpeaker(u.text)).join(''), stripSpeaker(longLine));
+test('节奏规则：忠实保留剧本原文，整场按原文时长合并为一个生成段', () => {
+  const lines: Array<[number, string]> = [
+    [1, '△ 破土屋四壁漏风，窗外大雪纷飞。'],
+    [2, '陆大丫（声音发抖）：爹，毒后娘卷走最后半袋米跟赵员外跑了……您刚清醒，先把这点葛根垫巴一口。'],
+    [3, '△ 陆川眼眶发红，背身将葛根和橡子拢进袖中。'],
+    [4, '陆石头（抱膝大哭）：大姐二姐，石头没吃的给爹爹了，呜呜呜……']
+  ];
+  const groups = segmentSceneWithDP([stageWith(lines)], RHYTHM.maxSegmentSeconds);
+  assert.equal(groups.length, 1, 'a ~10s scene stays one generated segment');
+  assert.equal(
+    groups[0]!.units.map((u) => u.text).join('\n'),
+    lines.map(([, text]) => text).join('\n'),
+    'original lines are kept verbatim (no split prefix, no rewrite)'
+  );
+  assert.ok(groups[0]!.estimatedSeconds > 5);
+  assert.ok(groups[0]!.estimatedSeconds <= RHYTHM.maxSegmentSeconds);
+  const expected = lines.reduce((sum, [, text]) => sum + estimateLineSeconds(text), 0);
+  assert.ok(Math.abs(groups[0]!.estimatedSeconds - expected) < 0.2);
+});
 
-  const longAction = '△ ' + '动作描写'.repeat(20) + '。';
-  const actionGroups = segmentSceneWithDP([stageWith([[1, longAction]])], 45);
-  for (const group of actionGroups) {
-    assert.ok(group.estimatedSeconds <= 5, `action shot over 5s: ${group.estimatedSeconds}`);
+test('节奏规则：字数对应时长（约 292 字 ≈ 26 秒），超过单段上限的整场才自动拆段', () => {
+  // Six lines × 48 content chars = 288 chars; 288/12 + 6×0.25 = 25.5s ≈ the 292字→26秒 example.
+  const block: Array<[number, string]> = Array.from({ length: 6 }, (_, i) => [i + 1, '△ ' + '字'.repeat(48)]) as Array<
+    [number, string]
+  >;
+  const single = segmentSceneWithDP([stageWith(block)], RHYTHM.maxSegmentSeconds);
+  assert.equal(single.length, 1);
+  assert.ok(Math.abs(single[0]!.estimatedSeconds - 25.5) < 0.2);
+
+  const long: Array<[number, string]> = Array.from({ length: 18 }, (_, i) => [i + 1, '△ ' + '字'.repeat(36)]) as Array<
+    [number, string]
+  >;
+  const groups = segmentSceneWithDP([stageWith(long)], RHYTHM.maxSegmentSeconds);
+  assert.ok(groups.length >= 2, 'a ~58s scene splits into multiple generated segments');
+  for (const group of groups) {
+    assert.ok(group.estimatedSeconds > 10, `segment too fragmented: ${group.estimatedSeconds}s`);
+    assert.ok(
+      group.estimatedSeconds <= RHYTHM.maxSegmentSeconds + 0.05,
+      `segment over cap: ${group.estimatedSeconds}s`
+    );
   }
   assert.equal(
-    actionGroups
+    groups
       .flatMap((g) => g.units)
       .map((u) => u.text)
-      .join(''),
-    longAction
+      .join('\n'),
+    long.map(([, text]) => text).join('\n'),
+    'all original lines are preserved in order across segments'
   );
 });
 
-test('节奏规则：一个镜头最多一个动作加一句台词，且不播放超过 5 秒', () => {
-  const groups = segmentSceneWithDP(
-    [
-      stageWith([
-        [1, '△ 甲推开门。'],
-        [2, '甲：你来了。'],
-        [3, '乙：我来了。'],
-        [4, '△ 乙坐下。'],
-        [5, '甲：坐吧。']
-      ])
-    ],
-    45
-  );
-  for (const group of groups) {
-    const dialogues = group.units.filter((u) => isDialogue(u.text));
-    const actions = group.units.filter((u) => !isDialogue(u.text));
-    assert.ok(dialogues.length <= 1, 'at most one dialogue per shot');
-    assert.ok(actions.length <= 1, 'at most one action per shot');
-    assert.ok(group.estimatedSeconds >= 1.5 && group.estimatedSeconds <= 5);
-    for (const beat of group.beats) {
-      assert.ok(beat.endSec - beat.startSec >= 1.5 - 1e-9);
-      assert.ok(beat.endSec - beat.startSec <= 5 + 1e-9);
-    }
-  }
-  assert.ok(groups.length >= 3, 'dialogue lines no longer pile into one long shot');
-});
-
-test('节奏规则：景别不三连相同，运镜仅限固定/极慢推/轻微跟', async () => {
+test('节奏规则：段内小镜头景别不三连相同，运镜仅限固定/极慢推/轻微跟', async () => {
   const history: Array<'特写' | '近景' | '中近景' | '中景' | '中全景'> = [];
   const sizes: Array<'特写' | '近景' | '中近景' | '中景' | '中全景'> = [];
   for (let i = 0; i < 5; i++) {
@@ -124,7 +116,7 @@ test('节奏规则：景别不三连相同，运镜仅限固定/极慢推/轻微
     template: { ...template, promptLayout: 'overseas-shot-table' },
     modelCode: 'happywan-mv',
     heading: '1-1 客厅 内 夜',
-    duration: 5,
+    duration: 10,
     references: [],
     positions: {},
     voiceOnly: [],
@@ -146,25 +138,27 @@ test('节奏规则：景别不三连相同，运镜仅限固定/极慢推/轻微
   });
 });
 
-test('节奏规则：两套内置模板正文都包含完整节奏硬性规则', async () => {
+test('节奏规则：两套内置模板正文都包含完整节奏硬性规则（并说明单镜指段内小镜头）', async () => {
   const registry = await PromptTemplateRegistry.loadDefault();
   for (const template of registry.list()) {
     for (const line of RHYTHM_PROMPT_RULES.split('\n')) {
       assert.ok(template.body.includes(line), `${template.id} missing rhythm rule: ${line}`);
     }
     assert.ok(template.body.includes('单镜时长：1.5–5 秒'));
+    assert.ok(template.body.includes('以下“单镜”指本段生成视频内部的小镜头'));
+    assert.ok(template.body.includes('整段时长由本段原文按约 12 字/秒自动计算'));
     assert.ok(!template.body.includes('单镜头最长不超过3秒'));
   }
 });
 
-test('节奏规则：镜头提示词写明该镜时长对应的原文与字数适配', async () => {
+test('节奏规则：镜头提示词写明整段时长对应的原文、字数与镜内小镜头节奏', async () => {
   const template = (await PromptTemplateRegistry.loadDefault()).get('realistic-cn-vertical');
   const out = compileShotPrompt({
     mode: 'workbench',
     template,
     modelCode: 'happywan-mv',
     heading: '1-1 客厅 内 夜',
-    duration: 4,
+    duration: 26,
     references: [],
     positions: {},
     voiceOnly: [],
@@ -172,8 +166,9 @@ test('节奏规则：镜头提示词写明该镜时长对应的原文与字数�
     beats: [{ line: 1, startSec: 0, endSec: 1.5, cue: '近景，固定镜头，说完即切', text: '甲：我们走吧。' }],
     hasPreviousInScene: false
   });
-  assert.ok(out.prefix.includes('本镜节奏：4 秒对应原文约 5 字（约 12 字/秒）'));
-  assert.ok(out.prefix.includes('只演 1 个主要动作 + 最多 1 句台词'));
+  assert.ok(out.prefix.includes('本镜节奏：整段 26 秒对应原文约 5 字（约 12 字/秒）'));
+  assert.ok(out.prefix.includes('请在镜内按节奏规则拆成 1.5–5 秒小镜头'));
+  assert.ok(out.prefix.includes('每个小镜头 1 个主要动作 + 最多 1 句台词'));
   assert.ok(out.prefix.includes('不补空镜、不慢放、不长静止'));
   // The rhythm line is guidance only; the spoken source stays unchanged.
   assert.equal(out.direction, '甲：我们走吧。');

@@ -20,7 +20,7 @@ export interface JiangxuConfig {
 export const DEFAULT_CONFIG: Required<
   Pick<JiangxuConfig, 'defaultMaxSeconds' | 'defaultResolution' | 'defaultAspectRatio' | 'defaultTemplateId'>
 > = {
-  defaultMaxSeconds: RHYTHM.maxShotSeconds,
+  defaultMaxSeconds: RHYTHM.maxSegmentSeconds,
   defaultResolution: '480p',
   defaultAspectRatio: '9:16',
   defaultTemplateId: 'realistic-cn-vertical'
