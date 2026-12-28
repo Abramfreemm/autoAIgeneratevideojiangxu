@@ -71,6 +71,8 @@ function makeProps(overrides: Partial<DeliverySectionProps> = {}) {
     visible: true,
     quote: null,
     autoCheck: true,
+    autoTail: true,
+    setAutoTail: () => undefined,
     setAutoCheck: (v) => calls.push(`auto:${String(v)}`),
     jobReport: null,
     pollError: '',

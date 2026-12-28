@@ -5,9 +5,15 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { resolve as resolvePath } from 'node:path';
-import { bundledFfmpegPath, extractTailFrameFromBuffer, resolveFfmpegPath } from '../../src/lingju/continuity.ts';
+import { createServer } from 'node:http';
+import {
+  bundledFfmpegPath,
+  extractTailFrameFromBuffer,
+  extractTailFrameFromCdn,
+  resolveFfmpegPath
+} from '../../src/lingju/continuity.ts';
 
 test('尾帧提取使用插件内置 ffmpeg，无需系统安装', () => {
   const bundled = bundledFfmpegPath();
@@ -53,6 +59,82 @@ test('纯黑片尾时自动向前回退找到可用尾帧', async () => {
     assert.ok(result.offsetSeconds >= 1.5 && result.offsetSeconds <= 3.2, `unexpected offset ${result.offsetSeconds}`);
     assert.ok(result.digest.length === 64);
   } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('灵矩 CDN 云端截尾帧：不下载整段视频，自动跳过黑尾', async () => {
+  const run = promisify(execFile);
+  const ff = resolveFfmpegPath();
+  const dir = await mkdtemp(join(tmpdir(), 'jx-cdn-'));
+  await run(
+    ff,
+    [
+      '-nostdin',
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc=size=96x54:rate=10:duration=1',
+      '-frames:v',
+      '1',
+      '-y',
+      join(dir, 'good.jpg')
+    ],
+    { windowsHide: true }
+  );
+  await run(
+    ff,
+    [
+      '-nostdin',
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=black:size=96x54:rate=10:duration=1',
+      '-frames:v',
+      '1',
+      '-y',
+      join(dir, 'black.jpg')
+    ],
+    { windowsHide: true }
+  );
+  const good = await readFile(join(dir, 'good.jpg'));
+  const black = await readFile(join(dir, 'black.jpg'));
+  const unexpected: string[] = [];
+  const server = createServer((req, res) => {
+    const query = (req.url ?? '').split('?')[1] ?? '';
+    if (query === 'avinfo') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ format: { duration: '12.0' } }));
+      return;
+    }
+    const m = /^vframe\/jpg\/offset\/([0-9.]+)$/.exec(query);
+    if (m) {
+      res.writeHead(200, { 'content-type': 'image/jpeg' });
+      res.end(Number(m[1]) > 10.5 ? black : good);
+      return;
+    }
+    unexpected.push(req.url ?? '');
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  try {
+    const address = server.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    const result = await extractTailFrameFromCdn(`http://127.0.0.1:${port}/video.mp4`, dir, 'out', {
+      extraAllowedHosts: ['127.0.0.1'],
+      ffmpegPath: ff
+    });
+    assert.ok(result.offsetSeconds >= 1.5, `expected black tail to be skipped, got ${result.offsetSeconds}`);
+    assert.deepEqual(unexpected, [], 'must not request the full video');
+    assert.ok(existsSync(join(dir, result.relativePath.split('/').join(sep))));
+    assert.ok(result.relativePath.endsWith('.png'));
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
     await rm(dir, { recursive: true, force: true });
   }
 });

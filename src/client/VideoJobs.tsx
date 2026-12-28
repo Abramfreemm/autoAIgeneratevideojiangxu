@@ -22,6 +22,8 @@ interface Props {
   outputDir: string;
   auto: boolean;
   setAuto: (enabled: boolean) => void;
+  autoTail: boolean;
+  setAutoTail: (enabled: boolean) => void;
   pollError: string;
   lastCheck: string;
   report: JobReport | null;
@@ -277,6 +279,8 @@ function ReceiptPanel({
   outputDir,
   auto,
   setAuto,
+  autoTail,
+  setAutoTail,
   pollError,
   lastCheck,
   report,
@@ -327,6 +331,16 @@ function ReceiptPanel({
           <label>
             <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.currentTarget.checked)} />
             {t('auto')}
+          </label>
+          <label
+            title={
+              zh
+                ? '成功后自动通过灵矩 CDN 截取尾帧、上传并解锁勾选下一段（仍需你确认核价与提交）'
+                : 'After success, extract the tail frame via Lingju CDN, upload it and preselect the next shot (quoting and submission still need your confirmation)'
+            }
+          >
+            <input type="checkbox" checked={autoTail} onChange={(e) => setAutoTail(e.currentTarget.checked)} />
+            {zh ? '自动续接尾帧' : 'Auto tail frame'}
           </label>
           <button type="button" className="jx-btn" disabled={busy} onClick={() => onSync(false)}>
             {icon('sync')}

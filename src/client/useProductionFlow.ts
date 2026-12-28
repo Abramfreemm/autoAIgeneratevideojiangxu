@@ -73,6 +73,7 @@ export function useProductionFlow({
   setScope
 }: UseProductionFlowOptions) {
   const [autoCheck, setAutoCheck] = React.useState(true);
+  const [autoTail, setAutoTail] = React.useState(true);
   const [pollError, setPollError] = React.useState('');
   const [lastCheck, setLastCheck] = React.useState('');
   const [jobReport, setJobReport] = React.useState<JobReport | null>(null);
@@ -302,6 +303,11 @@ export function useProductionFlow({
       const unlocked = tails.filter(
         (r) => r.nextShotId && available.has(r.nextShotId) && !state.eligible.has(r.nextShotId)
       );
+      // Auto-select newly unlocked continuation shots so the next batch is ready to quote.
+      if (extract && unlocked.length) {
+        const unlockedIds = unlocked.map((r) => r.nextShotId!).filter((id) => available.has(id));
+        if (unlockedIds.length) setChecked((prev) => new Set([...prev, ...unlockedIds]));
+      }
       setPollError('');
       setLastCheck(new Date().toLocaleTimeString());
       const summary = extract
@@ -312,6 +318,48 @@ export function useProductionFlow({
       setJobReport({ summary: t('checkLater'), errors: [String(err)] });
     }
   };
+
+  // Automatic continuation: once a shot succeeds and its successor still waits for
+  // the tail frame, run extraction + upload + plan unlock without another click.
+  const autoTailAttempted = React.useRef(new Set<string>());
+  const autoTailRunning = React.useRef(false);
+  const handleSyncRef = React.useRef(handleSync);
+  handleSyncRef.current = handleSync;
+  React.useEffect(() => {
+    if (
+      !autoTail ||
+      !autoCheck ||
+      !plan ||
+      !view ||
+      review ||
+      page === 'archive' ||
+      !visible ||
+      busy ||
+      dirty ||
+      quote ||
+      !view.selectedProject ||
+      view.connection.status !== 'connected'
+    )
+      return;
+    if (typeof document !== 'undefined' && (document.hidden || !panelRef.current?.getClientRects().length)) return;
+    const waiting = (view.jobs ?? []).filter((job) => {
+      if (job.status !== 'succeeded' || !job.videoUrl) return false;
+      const key = `${job.requestId}:${job.shotId}:${job.lineage}`;
+      if (autoTailAttempted.current.has(key)) return false;
+      return plan.shots.some(
+        (shot) =>
+          shot.previousShotId === job.shotId &&
+          shot.previousLineage === job.lineage &&
+          shot.issues.some((issue) => issue.code === 'WAITING_TAIL_FRAME')
+      );
+    });
+    if (!waiting.length || autoTailRunning.current) return;
+    for (const job of waiting) autoTailAttempted.current.add(`${job.requestId}:${job.shotId}:${job.lineage}`);
+    autoTailRunning.current = true;
+    void handleSyncRef.current(true).finally(() => {
+      autoTailRunning.current = false;
+    });
+  }, [autoTail, autoCheck, plan, view, page, review, visible, busy, dirty, quote, panelRef]);
 
   const download = async (requestIds: string[]) => {
     setJobReport(null);
@@ -342,6 +390,8 @@ export function useProductionFlow({
   return {
     autoCheck,
     setAutoCheck,
+    autoTail,
+    setAutoTail,
     pollError,
     lastCheck,
     jobReport,

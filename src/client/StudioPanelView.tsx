@@ -108,6 +108,8 @@ export function StudioPanelView(model: StudioPanelModel & { view: StudioViewSnap
   const {
     autoCheck,
     setAutoCheck,
+    autoTail,
+    setAutoTail,
     pollError,
     lastCheck,
     jobReport,
@@ -398,6 +400,8 @@ export function StudioPanelView(model: StudioPanelModel & { view: StudioViewSnap
         quote,
         autoCheck,
         setAutoCheck,
+        autoTail,
+        setAutoTail,
         jobReport,
         pollError,
         lastCheck,

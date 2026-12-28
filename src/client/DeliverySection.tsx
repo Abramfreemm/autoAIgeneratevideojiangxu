@@ -22,6 +22,8 @@ export interface DeliverySectionProps {
   quote: unknown;
   autoCheck: boolean;
   setAutoCheck: React.Dispatch<React.SetStateAction<boolean>>;
+  autoTail: boolean;
+  setAutoTail: React.Dispatch<React.SetStateAction<boolean>>;
   jobReport: JobReport | null;
   pollError: string;
   lastCheck: string;
@@ -55,6 +57,8 @@ export function DeliverySection(props: DeliverySectionProps) {
     quote,
     autoCheck,
     setAutoCheck,
+    autoTail,
+    setAutoTail,
     jobReport,
     pollError,
     lastCheck,
@@ -111,6 +115,8 @@ export function DeliverySection(props: DeliverySectionProps) {
           outputDir: outputDirInput || '匠序/成片与尾帧',
           auto: autoCheck,
           setAuto: setAutoCheck,
+          autoTail,
+          setAutoTail,
           report: jobReport,
           pollError,
           lastCheck

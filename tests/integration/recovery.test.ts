@@ -191,7 +191,8 @@ test('不同版本不下载旧成片；续接下载失败返回错误且不会�
   assert.equal(calls, 0);
   next.previousLineage = job.lineage;
   const report = await syncOwnerJobs(ctx, { plan, downloadVideos: true, fetchImpl });
-  assert.equal(calls, 1);
+  // One CDN avinfo attempt, then the full-download fallback when the CDN route fails.
+  assert.equal(calls, 2);
   assert.match(report.errors[0]!, /提帧失败/);
   assert.equal(report.extractedTails.length, 0);
   assert.equal(repository.getTailFramesMap().size, 0);

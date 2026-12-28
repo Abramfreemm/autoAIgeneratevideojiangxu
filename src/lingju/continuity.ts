@@ -241,6 +241,109 @@ export async function extractTailFrameFromBuffer(
   }
 }
 
+function withQuery(url: string, suffix: string): string {
+  return `${url}${url.includes('?') ? '&' : '?'}${suffix}`;
+}
+
+function cdnDuration(info: unknown): number | undefined {
+  const root = (info && typeof info === 'object' ? ((info as Record<string, unknown>).data ?? info) : undefined) as
+    Record<string, unknown> | undefined;
+  if (!root) return undefined;
+  const format = root.format as Record<string, unknown> | undefined;
+  const streams = Array.isArray(root.streams) ? (root.streams as Array<Record<string, unknown>>) : [];
+  const raw = format?.duration ?? streams[0]?.duration;
+  const seconds = Number(raw);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+}
+
+/**
+ * Capture the tail frame through the Lingju media CDN (Qiniu vframe): read the
+ * clip duration with avinfo, then fetch only a small JPEG frame at the final
+ * timestamp, searching backwards when the end is black or a flat color.
+ * This avoids downloading the whole MP4 and works without platform frame APIs.
+ */
+export async function extractTailFrameFromCdn(
+  videoUrl: string,
+  workspaceRoot: string,
+  planDir: string,
+  opts: {
+    signal?: AbortSignal;
+    ffmpegPath?: string;
+    fetchImpl?: typeof fetch;
+    extraAllowedHosts?: readonly string[];
+    tailFrameName?: string;
+  } = {}
+): Promise<TailFrameExtractionResult> {
+  if (!isTrustedMediaUrl(videoUrl, opts.extraAllowedHosts ?? [])) {
+    throw new JiangxuError('MEDIA_UNTRUSTED_DOMAIN', '前段视频地址不在灵矩受信任域名白名单内');
+  }
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const timeout = () =>
+    opts.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000);
+  const infoRes = await fetchImpl(withQuery(videoUrl, 'avinfo'), { redirect: 'error', signal: timeout() });
+  if (infoRes.status !== 200) throw new Error(`CDN avinfo HTTP ${infoRes.status}`);
+  const duration = cdnDuration(await infoRes.json());
+  if (!duration) throw new Error('CDN avinfo 未返回视频时长');
+
+  const executable = resolveFfmpegPath(opts.ffmpegPath);
+  const targetDir = await prepareDirectory(workspaceRoot, planDir);
+  const tmpDir = await mkdtemp(join(targetDir, 'tail-cdn-'));
+  try {
+    for (const offset of tailOffsets(duration)) {
+      const timestamp = Math.min(duration - 0.05, Math.max(0, duration - Math.max(offset, 0.1)));
+      if (timestamp <= 0) continue;
+      let response: Response;
+      try {
+        response = await fetchImpl(withQuery(videoUrl, `vframe/jpg/offset/${timestamp.toFixed(2)}`), {
+          redirect: 'error',
+          signal: timeout()
+        });
+      } catch {
+        continue;
+      }
+      if (response.status !== 200) continue;
+      if (!/^image\//i.test(response.headers.get('content-type') ?? '')) continue;
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length < 512 || bytes.length > 8 * 1024 * 1024) continue;
+
+      const jpegPath = join(tmpDir, `frame-${offset}.jpg`);
+      await writeFile(jpegPath, bytes);
+      const gray = (await execFileAsync(
+        executable,
+        ['-nostdin', '-v', 'error', '-i', jpegPath, '-vf', 'scale=24:24,format=gray', '-f', 'rawvideo', '-'],
+        { windowsHide: true, timeout: 30_000, encoding: 'buffer' }
+      )) as unknown as { stdout: Buffer };
+      const raw = gray.stdout;
+      if (!raw || raw.length !== 576) continue;
+      const maxVal = Math.max(...raw);
+      const minVal = Math.min(...raw);
+      if (maxVal <= 20 || maxVal - minVal <= 10) continue;
+
+      const pngPath = join(tmpDir, `frame-${offset}.png`);
+      await execFileAsync(executable, ['-nostdin', '-v', 'error', '-i', jpegPath, '-frames:v', '1', '-y', pngPath], {
+        windowsHide: true,
+        timeout: 30_000
+      });
+      const pngBytes = await readFile(pngPath);
+      const digest = sha256Hex(pngBytes);
+      const rawName = opts.tailFrameName
+        ? sanitizeFileName(opts.tailFrameName, `tail-frame-${digest.slice(0, 12)}.png`)
+        : `tail-frame-${digest.slice(0, 12)}.png`;
+      const finalName = /\.png$/i.test(rawName) ? rawName : `${rawName}.png`;
+      const finalAbs = join(targetDir, finalName);
+      await saveMedia(finalAbs, pngBytes);
+      return {
+        relativePath: toWorkspaceRelative(workspaceRoot, finalAbs),
+        digest,
+        offsetSeconds: offset
+      };
+    }
+    throw new Error('CDN 帧均为黑帧、纯色或不可用');
+  } finally {
+    await rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 export async function downloadAndExtractTailFrame(
   videoUrl: string,
   workspaceRoot: string,
@@ -256,6 +359,12 @@ export async function downloadAndExtractTailFrame(
 ): Promise<TailFrameExtractionResult> {
   if (!isTrustedMediaUrl(videoUrl, opts.extraAllowedHosts ?? [])) {
     throw new JiangxuError('MEDIA_UNTRUSTED_DOMAIN', '前段视频地址不在灵矩受信任域名白名单内');
+  }
+  // Preferred: CDN-side frame capture (tiny JPEG, no full-video download, no local decode of the MP4).
+  try {
+    return await extractTailFrameFromCdn(videoUrl, workspaceRoot, planDir, opts);
+  } catch {
+    /* fall through to full download + bundled ffmpeg extraction */
   }
   const signal = opts.signal
     ? AbortSignal.any([opts.signal, AbortSignal.timeout(120_000)])

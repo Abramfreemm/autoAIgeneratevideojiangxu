@@ -70,6 +70,8 @@ test('任务回执：同一镜头同一版本重试成功后，旧失败不再�
     outputDir: '匠序/成片与尾帧',
     auto: false,
     setAuto: () => undefined,
+    autoTail: true,
+    setAutoTail: () => undefined,
     pollError: '',
     lastCheck: '',
     report: null,

@@ -215,13 +215,13 @@ export const labels = {
   sync: ['核对任务', 'Check status'],
   auto: ['自动核对（18 秒）', 'Auto-check (18 s)'],
   pollHint: [
-    '仅在面板可见且有进行中任务时核对，不自动下载、上传或提交。',
-    'Checks pending jobs only while visible. Never downloads, uploads or submits.'
+    '仅在面板可见且有进行中任务时核对；开启“自动续接尾帧”后，成功会自动提帧、上传并勾选下一段，但不会自动核价或提交。',
+    'Checks pending jobs only while visible. With auto tail frame on, success extracts/uploads the tail and preselects the next shot — quoting and submission stay manual.'
   ],
   tail: ['提取续接尾帧并上传', 'Extract and upload continuation frames'],
   tailHint: [
-    '仅处理需要续接的前段；提帧会下载视频并上传参考图。普通下载不提帧。',
-    'Only predecessors are downloaded for extraction. Frames are uploaded. Regular downloads never extract frames.'
+    '仅处理需要续接的前段；优先通过灵矩 CDN 直接截取尾帧（不回退本地视频下载），并上传参考图。普通下载不提帧。',
+    'Only predecessors needing continuation. Tail frames are captured through the Lingju CDN first (no full-video download fallback unless needed) and uploaded. Regular downloads never extract frames.'
   ],
   downloads: ['下载全部成功成片', 'Download all successful videos'],
   download: ['下载', 'Download'],
