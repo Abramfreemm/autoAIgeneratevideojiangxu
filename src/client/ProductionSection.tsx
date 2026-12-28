@@ -6,6 +6,7 @@ import { ProductionQueue } from './ProductionQueue.tsx';
 import { nextShotsPerScene, productionState } from './production.ts';
 import type { JobReport } from './VideoJobs.tsx';
 import type { Translate } from './translations.ts';
+import type { AutoProductionState } from './useProductionFlow.ts';
 
 export interface ProductionSectionProps {
   t: Translate;
@@ -36,6 +37,9 @@ export interface ProductionSectionProps {
   handleSubmit: () => Promise<unknown>;
   budgetEl: React.RefObject<HTMLInputElement>;
   quoteRef: React.RefObject<HTMLDivElement>;
+  autoProduction: AutoProductionState;
+  startAutoProduction: (budgetLimit: number, batchLimit: number) => void;
+  pauseAutoProduction: () => void;
   section: (page: Page) => { className: string; hidden: boolean; 'aria-label': string };
 }
 
@@ -75,8 +79,14 @@ export function ProductionSection(props: ProductionSectionProps) {
     handleSubmit,
     budgetEl,
     quoteRef,
+    autoProduction,
+    startAutoProduction,
+    pauseAutoProduction,
     section
   } = props;
+  const autoActive = autoProduction.active;
+  const [autoBudget, setAutoBudget] = React.useState(() => autoProduction.budgetLimit || 500);
+  const [autoBatch, setAutoBatch] = React.useState(() => autoProduction.batchLimit || 3);
   const perScene = plan ? nextShotsPerScene(rows, state.eligible) : [];
   const waitingTail = rows.filter((r) => r.issues.some((i) => i.code === 'WAITING_TAIL_FRAME')).length;
   return h(
@@ -99,14 +109,14 @@ export function ProductionSection(props: ProductionSectionProps) {
         h(
           'div',
           { className: 'jx-row jx-batch-picks' },
-          action(t('trial'), () => select('trial'), dirty || !state.available.length),
-          action(`全选可生成 (${state.available.length})`, () => select('all'), !state.available.length),
+          action(t('trial'), () => select('trial'), dirty || autoActive || !state.available.length),
+          action(`全选可生成 (${state.available.length})`, () => select('all'), autoActive || !state.available.length),
           action(
             `勾选各场下一段 (${perScene.length})`,
             () => setChecked(new Set(perScene)),
-            busy || dirty || historical || !perScene.length
+            busy || dirty || historical || autoActive || !perScene.length
           ),
-          action(t('clear'), () => select('none'), !checked.size),
+          action(t('clear'), () => select('none'), autoActive || !checked.size),
           h(
             'strong',
             { role: 'status' },
@@ -151,7 +161,7 @@ export function ProductionSection(props: ProductionSectionProps) {
                 {
                   className: 'jx-btn',
                   type: 'button',
-                  disabled: busy || dirty || !state.next.length,
+                  disabled: busy || dirty || autoActive || !state.next.length,
                   onClick: () => handleSelectUnlockedNextShots()
                 },
                 '替换为已解锁后续段'
@@ -159,6 +169,81 @@ export function ProductionSection(props: ProductionSectionProps) {
             )
           : null,
         action(t('goBoard'), () => go('board'))
+      ),
+    plan &&
+      h(
+        'div',
+        { className: 'jx-card jx-batch jx-auto' },
+        h('h3', { className: 'jx-label' }, h(Glyph, { name: 'board' }), '全自动制作（整集 / 全集）'),
+        h(
+          'div',
+          { className: 'jx-muted' },
+          '自动完成：核价 → 提交 → 轮询 → 云端截取并上传尾帧 → 解锁下一段 → 继续下一批；可随时暂停。只在预算上限内自动提交，超出即暂停。'
+        ),
+        h(
+          'div',
+          { className: 'jx-row jx-batch-picks' },
+          h(
+            'label',
+            null,
+            '总预算上限（积分） ',
+            h('input', {
+              className: 'jx-input',
+              type: 'number',
+              min: 1,
+              step: 10,
+              value: autoBudget,
+              disabled: autoActive,
+              style: { width: 110 },
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) => setAutoBudget(Number(e.currentTarget.value) || 0)
+            })
+          ),
+          h(
+            'label',
+            null,
+            '每批上限 ',
+            h(
+              'select',
+              {
+                className: 'jx-select',
+                style: { width: 'auto' },
+                value: autoBatch,
+                disabled: autoActive,
+                onChange: (e: React.ChangeEvent<HTMLSelectElement>) => setAutoBatch(Number(e.currentTarget.value))
+              },
+              Array.from({ length: 10 }, (_, i) => h('option', { key: i, value: i + 1 }, i + 1))
+            )
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'jx-btn jx-btn-primary',
+              disabled: busy || dirty || historical || configChanged || !connected || !view.selectedProject,
+              onClick: () => {
+                if (autoActive) pauseAutoProduction();
+                else startAutoProduction(autoBudget, autoBatch);
+              }
+            },
+            autoActive
+              ? '暂停全自动制作'
+              : autoProduction.paused
+                ? '继续全自动制作'
+                : autoProduction.finished
+                  ? '重新开始全自动制作'
+                  : '开始全自动制作'
+          )
+        ),
+        autoProduction.phase !== 'idle' &&
+          h(
+            'div',
+            { className: autoProduction.error ? 'jx-warn' : 'jx-muted', role: 'status' },
+            `${autoProduction.message}${autoProduction.error ? `：${autoProduction.error}` : ''}${
+              autoProduction.budgetLimit
+                ? ` · 已提交 ${autoProduction.submitted} 段 · 已花费 ${autoProduction.spent} / ${autoProduction.budgetLimit} 积分`
+                : ''
+            }`
+          )
       ),
     plan &&
       h(ProductionQueue, {
@@ -177,7 +262,8 @@ export function ProductionSection(props: ProductionSectionProps) {
           review ||
           !connected ||
           !view.selectedProject ||
-          historical
+          historical ||
+          autoActive
       }),
     plan &&
       h(
@@ -197,6 +283,7 @@ export function ProductionSection(props: ProductionSectionProps) {
                 dirty ||
                 historical ||
                 configChanged ||
+                autoActive ||
                 !connected ||
                 checked.size === 0 ||
                 !view.selectedProject ||

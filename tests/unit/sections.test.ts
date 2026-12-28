@@ -55,6 +55,21 @@ function baseProps(plan: ProjectPlan | null): ProductionSectionProps {
     handleSubmit: async () => undefined,
     budgetEl: React.createRef<HTMLInputElement>(),
     quoteRef: React.createRef<HTMLDivElement>(),
+    autoProduction: {
+      active: false,
+      paused: false,
+      finished: false,
+      phase: 'idle',
+      message: '',
+      error: '',
+      budgetLimit: 0,
+      spent: 0,
+      batchLimit: 3,
+      submitted: 0,
+      failed: 0
+    },
+    startAutoProduction: () => undefined,
+    pauseAutoProduction: () => undefined,
     section: (page) => ({ className: 'jx-section', hidden: false, 'aria-label': page })
   };
 }

@@ -110,6 +110,9 @@ export function StudioPanelView(model: StudioPanelModel & { view: StudioViewSnap
     setAutoCheck,
     autoTail,
     setAutoTail,
+    autoProduction,
+    startAutoProduction,
+    pauseAutoProduction,
     pollError,
     lastCheck,
     jobReport,
@@ -382,6 +385,9 @@ export function StudioPanelView(model: StudioPanelModel & { view: StudioViewSnap
         handleSubmit,
         budgetEl,
         quoteRef,
+        autoProduction,
+        startAutoProduction,
+        pauseAutoProduction,
         section
       }),
       h(DeliverySection, {

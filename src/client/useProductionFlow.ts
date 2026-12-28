@@ -7,6 +7,35 @@ import type { Translate } from './translations.ts';
 import type { JobReport } from './VideoJobs.tsx';
 import { pageAfterQuote, pageAfterSubmit } from './studio-machine.ts';
 
+export interface AutoProductionState {
+  active: boolean;
+  paused: boolean;
+  finished: boolean;
+  phase: string;
+  message: string;
+  error: string;
+  budgetLimit: number;
+  spent: number;
+  batchLimit: number;
+  submitted: number;
+  failed: number;
+}
+
+interface AutoRun {
+  running: boolean;
+  stopRequested: boolean;
+  finished: boolean;
+  paused: boolean;
+  budgetLimit: number;
+  batchLimit: number;
+  spent: number;
+  submitted: number;
+  failed: number;
+  retries: Map<string, { count: number; nextAt: number }>;
+  fatalErrors: string[];
+}
+
+const isRateLimitMessage = (message: string) => /频繁|稍后重试|429|too many|rate.?limit/i.test(message);
 type Invoke = (action: string, args?: Record<string, unknown>) => Promise<unknown>;
 type PollResult = { jobs: VideoJobRecord[]; errors: string[] };
 
@@ -74,6 +103,34 @@ export function useProductionFlow({
 }: UseProductionFlowOptions) {
   const [autoCheck, setAutoCheck] = React.useState(true);
   const [autoTail, setAutoTail] = React.useState(true);
+  const [autoProduction, setAutoProduction] = React.useState<AutoProductionState>({
+    active: false,
+    paused: false,
+    finished: false,
+    phase: 'idle',
+    message: '',
+    error: '',
+    budgetLimit: 0,
+    spent: 0,
+    batchLimit: 3,
+    submitted: 0,
+    failed: 0
+  });
+  const autoRef = React.useRef<AutoRun | null>(null);
+  const latest = React.useRef({
+    dirty,
+    historical,
+    configChanged,
+    outputDirInput: outputDirInput,
+    projectId: view?.selectedProject?.id
+  });
+  latest.current = {
+    dirty,
+    historical,
+    configChanged,
+    outputDirInput: outputDirInput,
+    projectId: view?.selectedProject?.id
+  };
   const [pollError, setPollError] = React.useState('');
   const [lastCheck, setLastCheck] = React.useState('');
   const [jobReport, setJobReport] = React.useState<JobReport | null>(null);
@@ -127,6 +184,7 @@ export function useProductionFlow({
       page === 'archive' ||
       review ||
       !autoCheck ||
+      autoProduction.active ||
       !visible ||
       !pending ||
       busy ||
@@ -175,6 +233,7 @@ export function useProductionFlow({
     page,
     review,
     autoCheck,
+    autoProduction.active,
     visible,
     pending,
     busy,
@@ -210,7 +269,7 @@ export function useProductionFlow({
   };
 
   const handleQuote = async () => {
-    if (!plan || !view?.selectedProject || busy) return;
+    if (!plan || !view?.selectedProject || busy || autoRef.current?.running) return;
     const ids = [...checked].filter((id) => state.eligible.has(id));
     if (dirty || historical || configChanged || ids.length !== checked.size) {
       setError(t('quoteStale'));
@@ -329,6 +388,7 @@ export function useProductionFlow({
     if (
       !autoTail ||
       !autoCheck ||
+      autoProduction.active ||
       !plan ||
       !view ||
       review ||
@@ -359,7 +419,7 @@ export function useProductionFlow({
     void handleSyncRef.current(true).finally(() => {
       autoTailRunning.current = false;
     });
-  }, [autoTail, autoCheck, plan, view, page, review, visible, busy, dirty, quote, panelRef]);
+  }, [autoTail, autoCheck, autoProduction.active, plan, view, page, review, visible, busy, dirty, quote, panelRef]);
 
   const download = async (requestIds: string[]) => {
     setJobReport(null);
@@ -387,11 +447,312 @@ export function useProductionFlow({
     }
   };
 
+  const pauseAutoSleep = async (ms: number, run: AutoRun) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end && run.running && !run.stopRequested) {
+      await new Promise((resolve) => setTimeout(resolve, Math.min(500, Math.max(0, end - Date.now()))));
+    }
+  };
+
+  const publishAuto = (run: AutoRun, phase: string, message: string, error = '') =>
+    setAutoProduction({
+      active: run.running && !run.stopRequested && !run.finished,
+      paused: run.paused,
+      finished: run.finished,
+      phase,
+      message,
+      error,
+      budgetLimit: run.budgetLimit,
+      spent: run.spent,
+      batchLimit: run.batchLimit,
+      submitted: run.submitted,
+      failed: run.failed
+    });
+
+  const autoLoop = async (run: AutoRun) => {
+    const finish = (phase: 'done' | 'paused' | 'error', message: string, error = '') => {
+      run.running = false;
+      run.stopRequested = false;
+      run.finished = phase === 'done';
+      run.paused = phase !== 'done';
+      publishAuto(run, phase, message, error);
+      setJobReport({ summary: `全自动制作：${message}`, errors: error ? [error] : [] });
+    };
+
+    let snapshot = await refresh();
+    for (let guard = 0; guard < 5000; guard++) {
+      if (!run.running || run.stopRequested || run.finished) break;
+      if (!snapshot) {
+        await pauseAutoSleep(1500, run);
+        snapshot = await refresh();
+        if (!snapshot) continue;
+      }
+      if (latest.current.dirty || latest.current.historical) {
+        finish('paused', '工程有未保存修改或处于历史版本，已暂停');
+        return;
+      }
+      if (!snapshot.selectedProject) {
+        finish('error', '尚未选择灵矩项目');
+        return;
+      }
+      const plan = snapshot.plan;
+      if (!plan) {
+        finish('error', '当前工程没有编排');
+        return;
+      }
+      const projectId = snapshot.selectedProject.id;
+      const jobs = snapshot.jobs ?? [];
+
+      const pendingJobs = jobs.filter(pendingJob);
+      if (pendingJobs.length) {
+        publishAuto(
+          run,
+          'polling',
+          `等待 ${pendingJobs.length} 个任务生成（已提交 ${run.submitted} 段 · 已花费 ${run.spent}${run.budgetLimit ? ` / ${run.budgetLimit}` : ''} 积分）`
+        );
+        setJobReport({ summary: `全自动制作：等待 ${pendingJobs.length} 个任务生成…`, errors: [] });
+        await pauseAutoSleep(8000, run);
+        if (!run.running || run.stopRequested) break;
+        try {
+          await invoke('sync_report', { pollOnly: true, projectId });
+        } catch {
+          /* transient network error: retry on the next loop */
+        }
+        snapshot = (await refresh()) ?? snapshot;
+        continue;
+      }
+
+      const needTail = jobs.filter(
+        (job) =>
+          job.status === 'succeeded' &&
+          job.videoUrl &&
+          plan.shots.some(
+            (shot) =>
+              shot.previousShotId === job.shotId &&
+              shot.previousLineage === job.lineage &&
+              shot.issues.some((issue) => issue.code === 'WAITING_TAIL_FRAME')
+          )
+      );
+      if (needTail.length) {
+        publishAuto(run, 'extracting', `正在通过灵矩 CDN 自动提取并上传 ${needTail.length} 个续接尾帧…`);
+        try {
+          const res = (await invoke('sync_report', {
+            downloadVideos: true,
+            projectId,
+            outputDir: latest.current.outputDirInput.trim() || undefined
+          })) as { extractedTails: Array<{ uploadedUrl?: string; nextShotId?: string }>; errors: string[] };
+          snapshot = (await refresh()) ?? snapshot;
+          setJobReport({
+            summary: `全自动制作：提取 ${res.extractedTails.length} · 已上传 ${res.extractedTails.filter((r) => r.uploadedUrl).length} · 新解锁 ${res.extractedTails.filter((r) => r.nextShotId).length}`,
+            errors: res.errors
+          });
+        } catch (err) {
+          finish(
+            'paused',
+            `自动提取尾帧失败：${err instanceof Error ? err.message : String(err)}`,
+            err instanceof Error ? err.message : String(err)
+          );
+          return;
+        }
+        continue;
+      }
+
+      const prod = productionState(plan.shots, jobs);
+      const now = Date.now();
+      const candidates: string[] = [];
+      const retryWait: number[] = [];
+      for (const shot of plan.shots) {
+        const related = jobs
+          .filter((job) => job.shotId === shot.id && job.lineage === shot.lineage)
+          .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0));
+        const last = related[0];
+        if (last && (last.status === 'rejected' || last.status === 'failed')) {
+          if (isRateLimitMessage(last.error ?? '')) {
+            const retry = run.retries.get(shot.id) ?? { count: 0, nextAt: 0 };
+            if (retry.count >= 6) {
+              if (!run.fatalErrors.includes(`${shot.id}：请求频繁重试已达上限`))
+                run.fatalErrors.push(`${shot.id}：请求频繁重试已达上限`);
+              continue;
+            }
+            if (retry.nextAt > now) {
+              retryWait.push(retry.nextAt - now);
+              continue;
+            }
+            if (prod.eligible.has(shot.id)) candidates.push(shot.id);
+            continue;
+          }
+          if (!run.fatalErrors.includes(`${shot.id}：${last.error ?? '平台任务失败'}`))
+            run.fatalErrors.push(`${shot.id}：${last.error ?? '平台任务失败'}`);
+          continue;
+        }
+        if (last && last.status === 'submission_unknown') {
+          finish('error', `镜头 ${shot.id} 的提交结果待核对，请先在灵矩平台核对后再继续`, `待核对：${shot.id}`);
+          return;
+        }
+        if (!prod.eligible.has(shot.id)) continue;
+        const status = prod.statusOf(shot);
+        if (status === 'ready' || status === 'warning') candidates.push(shot.id);
+      }
+
+      if (!candidates.length) {
+        if (retryWait.length) {
+          const wait = Math.min(30_000, Math.max(2_000, Math.min(...retryWait)));
+          publishAuto(
+            run,
+            'waiting',
+            `平台请求频繁，${Math.ceil(wait / 1000)} 秒后自动重试（已提交 ${run.submitted} 段 · ${run.spent} 积分）`
+          );
+          await pauseAutoSleep(wait, run);
+          snapshot = (await refresh()) ?? snapshot;
+          continue;
+        }
+        const allDone = plan.shots.every((shot) => prod.statusOf(shot) === 'done');
+        if (allDone) {
+          finish(
+            'done',
+            `整份计划 ${plan.shots.length} 段已全部成功（累计提交 ${run.submitted} 段 · ${run.spent} 积分）`
+          );
+          return;
+        }
+        const remaining = plan.shots.filter((shot) => prod.statusOf(shot) !== 'done').length;
+        finish(
+          'paused',
+          `暂无可自动生成的镜头，剩余 ${remaining} 段${run.fatalErrors.length ? `；需人工处理：${run.fatalErrors.slice(0, 5).join('；')}` : '（等待依赖、缺图或阻塞）'}`
+        );
+        return;
+      }
+
+      const batch = candidates.slice(0, run.batchLimit);
+      publishAuto(
+        run,
+        'quoting',
+        `核价 ${batch.length} 段：${batch.join('、')}（已提交 ${run.submitted} 段 · ${run.spent} 积分）`
+      );
+      let quote: BatchQuote;
+      try {
+        quote = (await invoke('quote_batch', {
+          revision: plan.revision,
+          shotIds: batch,
+          projectId
+        })) as BatchQuote;
+      } catch (err) {
+        finish(
+          'paused',
+          `核价失败：${err instanceof Error ? err.message : String(err)}`,
+          err instanceof Error ? err.message : String(err)
+        );
+        return;
+      }
+      if (run.stopRequested || !run.running) break;
+      if (run.spent + quote.totalPoints > run.budgetLimit) {
+        finish(
+          'paused',
+          `预算不足已暂停：本批需要 ${quote.totalPoints} 积分，已花费 ${run.spent} / 预算 ${run.budgetLimit} 积分；提高预算后点「继续全自动制作」`
+        );
+        return;
+      }
+      publishAuto(run, 'submitting', `提交 ${batch.length} 段（${quote.totalPoints} 积分）…`);
+      setJobReport(null);
+      let res: {
+        submitted: Array<{ shotId: string; status: string }>;
+        failed: Array<{ shotId: string; error: string }>;
+      };
+      try {
+        res = (await invoke('submit_batch', {
+          token: quote.token,
+          maxBudgetPoints: quote.totalPoints
+        })) as typeof res;
+      } catch (err) {
+        finish(
+          'paused',
+          `提交失败：${err instanceof Error ? err.message : String(err)}`,
+          err instanceof Error ? err.message : String(err)
+        );
+        return;
+      }
+      const submittedIds = new Set(res.submitted.map((item) => item.shotId));
+      const charged = quote.items
+        .filter((item) => submittedIds.has(item.shotId))
+        .reduce((sum, item) => sum + item.costPoints, 0);
+      run.submitted += res.submitted.length;
+      run.failed += res.failed.length;
+      run.spent += charged;
+      for (const item of res.failed) {
+        if (isRateLimitMessage(item.error)) {
+          const retry = run.retries.get(item.shotId) ?? { count: 0, nextAt: 0 };
+          retry.count += 1;
+          retry.nextAt = Date.now() + Math.min(5 * 60_000, 30_000 * 2 ** Math.min(4, retry.count - 1));
+          run.retries.set(item.shotId, retry);
+        } else if (!run.fatalErrors.includes(`${item.shotId}：${item.error}`)) {
+          run.fatalErrors.push(`${item.shotId}：${item.error}`);
+        }
+      }
+      // Clear the batch selection so completed shots never linger as "current selection".
+      setChecked(new Set());
+      setJobReport({
+        summary: `全自动制作：本批已受理 ${res.submitted.length} 段（${charged} 积分）`,
+        errors: res.failed.map((item) => `${item.shotId}：${item.error}`)
+      });
+      snapshot = (await refresh()) ?? snapshot;
+    }
+    if (run.stopRequested || !run.running) {
+      run.running = false;
+      run.stopRequested = false;
+      run.paused = !run.finished;
+      publishAuto(run, 'paused', `已暂停（已提交 ${run.submitted} 段 · ${run.spent} 积分）`);
+    }
+  };
+
+  const startAutoProduction = (budgetLimit: number, batchLimit: number) => {
+    if (autoRef.current?.running) return;
+    const budget = Math.floor(Number(budgetLimit));
+    if (!Number.isFinite(budget) || budget <= 0) {
+      setError('请输入大于 0 的积分预算上限');
+      return;
+    }
+    const batch = Math.max(1, Math.min(10, Math.floor(Number(batchLimit) || 3)));
+    let run = autoRef.current;
+    if (!run || run.finished) {
+      run = {
+        running: true,
+        stopRequested: false,
+        finished: false,
+        paused: false,
+        budgetLimit: budget,
+        batchLimit: batch,
+        spent: 0,
+        submitted: 0,
+        failed: 0,
+        retries: new Map(),
+        fatalErrors: []
+      };
+      autoRef.current = run;
+    } else {
+      run.running = true;
+      run.stopRequested = false;
+      run.paused = false;
+      run.budgetLimit = budget;
+      run.batchLimit = batch;
+    }
+    publishAuto(run, 'starting', `准备开始全自动制作（预算上限 ${run.budgetLimit} 积分 · 每批 ${run.batchLimit} 段）`);
+    void autoLoop(run);
+  };
+
+  const pauseAutoProduction = () => {
+    const run = autoRef.current;
+    if (!run?.running) return;
+    run.stopRequested = true;
+    publishAuto(run, 'pausing', '正在暂停…');
+  };
+
   return {
     autoCheck,
     setAutoCheck,
     autoTail,
     setAutoTail,
+    autoProduction,
+    startAutoProduction,
+    pauseAutoProduction,
     pollError,
     lastCheck,
     jobReport,
