@@ -734,6 +734,9 @@ export function useProductionFlow({
       run.budgetLimit = budget;
       run.batchLimit = batch;
     }
+    // Clear stale per-batch selection/quote so finished shots never linger.
+    setQuote(null);
+    setChecked(new Set());
     publishAuto(run, 'starting', `准备开始全自动制作（预算上限 ${run.budgetLimit} 积分 · 每批 ${run.batchLimit} 段）`);
     void autoLoop(run);
   };
