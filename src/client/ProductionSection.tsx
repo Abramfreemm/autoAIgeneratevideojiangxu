@@ -38,7 +38,7 @@ export interface ProductionSectionProps {
   budgetEl: React.RefObject<HTMLInputElement>;
   quoteRef: React.RefObject<HTMLDivElement>;
   autoProduction: AutoProductionState;
-  startAutoProduction: (budgetLimit: number, batchLimit: number) => void;
+  startAutoProduction: (budgetLimit: number, batchLimit: number, batchBudgetLimit: number) => void;
   pauseAutoProduction: () => void;
   section: (page: Page) => { className: string; hidden: boolean; 'aria-label': string };
 }
@@ -85,8 +85,9 @@ export function ProductionSection(props: ProductionSectionProps) {
     section
   } = props;
   const autoActive = autoProduction.active;
-  const [autoBudget, setAutoBudget] = React.useState(() => autoProduction.budgetLimit || 500);
-  const [autoBatch, setAutoBatch] = React.useState(() => autoProduction.batchLimit || 3);
+  const [autoBudget, setAutoBudget] = React.useState(() => autoProduction.budgetLimit || 0);
+  const [autoBatch, setAutoBatch] = React.useState(() => autoProduction.batchLimit || 20);
+  const [autoBatchBudget, setAutoBatchBudget] = React.useState(() => autoProduction.batchBudgetLimit || 4000);
   const perScene = plan ? nextShotsPerScene(rows, state.eligible) : [];
   const waitingTail = rows.filter((r) => r.issues.some((i) => i.code === 'WAITING_TAIL_FRAME')).length;
   return h(
@@ -178,7 +179,7 @@ export function ProductionSection(props: ProductionSectionProps) {
         h(
           'div',
           { className: 'jx-muted' },
-          '自动完成：核价 → 提交 → 轮询 → 云端截取并上传尾帧 → 解锁下一段 → 继续下一批；可随时暂停。只在预算上限内自动提交，超出即暂停。'
+          '自动完成：核价 → 提交 → 轮询 → 云端截取并上传尾帧 → 解锁下一段 → 继续下一批，直到全部完成；可随时暂停。每批核价不超过每批积分上限（默认 4000），超出会自动缩减本批段数后重算；总预算为 0 时不设总额上限。'
         ),
         h(
           'div',
@@ -186,12 +187,12 @@ export function ProductionSection(props: ProductionSectionProps) {
           h(
             'label',
             null,
-            '总预算上限（积分） ',
+            '总预算上限（0 = 不限） ',
             h('input', {
               className: 'jx-input',
               type: 'number',
-              min: 1,
-              step: 10,
+              min: 0,
+              step: 100,
               value: autoBudget,
               disabled: autoActive,
               style: { width: 110 },
@@ -211,8 +212,24 @@ export function ProductionSection(props: ProductionSectionProps) {
                 disabled: autoActive,
                 onChange: (e: React.ChangeEvent<HTMLSelectElement>) => setAutoBatch(Number(e.currentTarget.value))
               },
-              Array.from({ length: 10 }, (_, i) => h('option', { key: i, value: i + 1 }, i + 1))
+              Array.from({ length: 20 }, (_, i) => h('option', { key: i, value: i + 1 }, i + 1))
             )
+          ),
+          h(
+            'label',
+            null,
+            '每批积分上限 ',
+            h('input', {
+              className: 'jx-input',
+              type: 'number',
+              min: 1,
+              step: 100,
+              value: autoBatchBudget,
+              disabled: autoActive,
+              style: { width: 110 },
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
+                setAutoBatchBudget(Number(e.currentTarget.value) || 0)
+            })
           ),
           h(
             'button',
@@ -222,7 +239,7 @@ export function ProductionSection(props: ProductionSectionProps) {
               disabled: busy || dirty || historical || configChanged || !connected || !view.selectedProject,
               onClick: () => {
                 if (autoActive) pauseAutoProduction();
-                else startAutoProduction(autoBudget, autoBatch);
+                else startAutoProduction(autoBudget, autoBatch, autoBatchBudget);
               }
             },
             autoActive
@@ -238,11 +255,9 @@ export function ProductionSection(props: ProductionSectionProps) {
           h(
             'div',
             { className: autoProduction.error ? 'jx-warn' : 'jx-muted', role: 'status' },
-            `${autoProduction.message}${autoProduction.error ? `：${autoProduction.error}` : ''}${
-              autoProduction.budgetLimit
-                ? ` · 已提交 ${autoProduction.submitted} 段 · 已花费 ${autoProduction.spent} / ${autoProduction.budgetLimit} 积分`
-                : ''
-            }`
+            `${autoProduction.message}${autoProduction.error ? `：${autoProduction.error}` : ''} · 已提交 ${autoProduction.submitted} 段 · 已花费 ${autoProduction.spent} 积分${
+              autoProduction.budgetLimit ? ` / 总预算 ${autoProduction.budgetLimit}` : ''
+            }${autoProduction.batchBudgetLimit ? ` · 每批上限 ${autoProduction.batchBudgetLimit}` : ''}`
           )
       ),
     plan &&

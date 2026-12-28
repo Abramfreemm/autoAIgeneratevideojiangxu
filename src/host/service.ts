@@ -111,6 +111,12 @@ export class StudioService {
   downloadVideos(...args: Args<ProductionService['downloadVideos']>): Result<ProductionService['downloadVideos']> {
     return this.production.downloadVideos(...args);
   }
+  appendAutoLog(...args: Args<ProductionService['appendAutoLog']>): Result<ProductionService['appendAutoLog']> {
+    return this.production.appendAutoLog(...args);
+  }
+  readAutoLog(...args: Args<ProductionService['readAutoLog']>): Result<ProductionService['readAutoLog']> {
+    return this.production.readAutoLog(...args);
+  }
 
   // Assets
   inspectAssets(...args: Args<AssetService['inspectAssets']>): Result<AssetService['inspectAssets']> {

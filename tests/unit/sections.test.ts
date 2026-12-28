@@ -64,7 +64,8 @@ function baseProps(plan: ProjectPlan | null): ProductionSectionProps {
       error: '',
       budgetLimit: 0,
       spent: 0,
-      batchLimit: 3,
+      batchLimit: 20,
+      batchBudgetLimit: 4000,
       submitted: 0,
       failed: 0
     },

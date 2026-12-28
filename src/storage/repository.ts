@@ -5,6 +5,7 @@ import { saveCheckpoint, storeScript } from './archive.ts';
 import { assertCondition } from '../shared/errors.ts';
 import { canonicalStringify } from '../shared/crypto.ts';
 import type {
+  AutoRunLogEntry,
   LingjuProjectSummary,
   PlanOptions,
   ProjectPlan,
@@ -34,6 +35,8 @@ export class StudioRepository {
   constructor(baseDir: string) {
     this.baseDir = baseDir;
   }
+
+  private autoLogChain: Promise<void> = Promise.resolve();
 
   private statePath(): string {
     return join(this.baseDir, 'workspace-state.v1.json');
@@ -73,6 +76,37 @@ export class StudioRepository {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
     }
     return { schemaVersion: 1, options: {}, plan: null, updatedAt: Date.now() };
+  }
+
+  private autoLogPath(): string {
+    return join(this.baseDir, 'auto-runs.v1.json');
+  }
+
+  /** Append one audit entry for the full-auto production loop (last 1000 entries kept). */
+  async appendAutoLog(entry: AutoRunLogEntry): Promise<void> {
+    const task = this.autoLogChain.then(async () => {
+      let list: AutoRunLogEntry[] = [];
+      try {
+        const parsed = JSON.parse(await readFile(this.autoLogPath(), 'utf8')) as unknown;
+        if (Array.isArray(parsed)) list = parsed as AutoRunLogEntry[];
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+      }
+      list.push(entry);
+      await this.atomicWriteImpl(this.autoLogPath(), list.slice(-1000));
+    });
+    this.autoLogChain = task.catch(() => {});
+    return task;
+  }
+
+  async readAutoLog(): Promise<AutoRunLogEntry[]> {
+    try {
+      const parsed = JSON.parse(await readFile(this.autoLogPath(), 'utf8')) as unknown;
+      return Array.isArray(parsed) ? (parsed as AutoRunLogEntry[]) : [];
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw e;
+    }
   }
 
   async checkpoint(state: StoredWorkspaceState) {

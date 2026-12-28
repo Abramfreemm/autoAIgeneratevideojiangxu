@@ -414,6 +414,18 @@ export interface BatchQuote {
   items: QuoteItem[];
 }
 
+/** Persistent audit trail entry for the full-auto production loop. */
+export interface AutoRunLogEntry {
+  at: number;
+  type: string;
+  message: string;
+  planRevision?: string;
+  shotIds?: string[];
+  totalPoints?: number;
+  spent?: number;
+  error?: string;
+}
+
 export interface VideoJobRecord {
   requestId: string;
   ownerScope: string;

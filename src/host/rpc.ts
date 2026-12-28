@@ -31,7 +31,9 @@ const ALLOWED_ACTIONS = new Set([
   'inspect_assets',
   'upload_single_asset',
   'upload_single_asset_data',
-  'ensure_output_dir'
+  'ensure_output_dir',
+  'auto_log',
+  'auto_log_read'
 ]);
 
 export interface ConnectionFetchRegistry {
@@ -131,6 +133,12 @@ export function registerStudioRpc(ctx: ConnectionFetchRegistry, service: StudioS
             break;
           case 'sync_report':
             value = await service.syncReport(sessionId, parseActionArgs('sync_report', args), request.signal);
+            break;
+          case 'auto_log':
+            value = await service.appendAutoLog(sessionId, parseActionArgs('auto_log', args));
+            break;
+          case 'auto_log_read':
+            value = await service.readAutoLog(sessionId, parseActionArgs('auto_log_read', args));
             break;
           case 'download_videos':
             value = await service.downloadVideos(sessionId, parseActionArgs('download_videos', args), request.signal);

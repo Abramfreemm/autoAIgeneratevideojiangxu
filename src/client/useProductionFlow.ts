@@ -17,6 +17,7 @@ export interface AutoProductionState {
   budgetLimit: number;
   spent: number;
   batchLimit: number;
+  batchBudgetLimit: number;
   submitted: number;
   failed: number;
 }
@@ -28,6 +29,7 @@ interface AutoRun {
   paused: boolean;
   budgetLimit: number;
   batchLimit: number;
+  batchBudgetLimit: number;
   spent: number;
   submitted: number;
   failed: number;
@@ -112,7 +114,8 @@ export function useProductionFlow({
     error: '',
     budgetLimit: 0,
     spent: 0,
-    batchLimit: 3,
+    batchLimit: 20,
+    batchBudgetLimit: 4000,
     submitted: 0,
     failed: 0
   });
@@ -454,6 +457,10 @@ export function useProductionFlow({
     }
   };
 
+  const logAuto = (type: string, message: string, extra: Record<string, unknown> = {}) => {
+    void invoke('auto_log', { type, message, ...extra }).catch(() => undefined);
+  };
+
   const publishAuto = (run: AutoRun, phase: string, message: string, error = '') =>
     setAutoProduction({
       active: run.running && !run.stopRequested && !run.finished,
@@ -465,6 +472,7 @@ export function useProductionFlow({
       budgetLimit: run.budgetLimit,
       spent: run.spent,
       batchLimit: run.batchLimit,
+      batchBudgetLimit: run.batchBudgetLimit,
       submitted: run.submitted,
       failed: run.failed
     });
@@ -476,6 +484,10 @@ export function useProductionFlow({
       run.finished = phase === 'done';
       run.paused = phase !== 'done';
       publishAuto(run, phase, message, error);
+      logAuto(phase === 'done' ? 'run_done' : phase === 'error' ? 'run_error' : 'run_paused', message, {
+        ...(error ? { error } : {}),
+        spent: run.spent
+      });
       setJobReport({ summary: `全自动制作：${message}`, errors: error ? [error] : [] });
     };
 
@@ -542,8 +554,18 @@ export function useProductionFlow({
             outputDir: latest.current.outputDirInput.trim() || undefined
           })) as { extractedTails: Array<{ uploadedUrl?: string; nextShotId?: string }>; errors: string[] };
           snapshot = (await refresh()) ?? snapshot;
+          const uploadedTails = res.extractedTails.filter((r) => r.uploadedUrl).length;
+          const unlockedShots = res.extractedTails.filter((r) => r.nextShotId).length;
+          logAuto(
+            'tail_extracted',
+            `自动提取尾帧 ${res.extractedTails.length} 个，已上传 ${uploadedTails}，新解锁 ${unlockedShots} 段`,
+            {
+              spent: run.spent,
+              ...(res.errors.length ? { error: res.errors.join('；') } : {})
+            }
+          );
           setJobReport({
-            summary: `全自动制作：提取 ${res.extractedTails.length} · 已上传 ${res.extractedTails.filter((r) => r.uploadedUrl).length} · 新解锁 ${res.extractedTails.filter((r) => r.nextShotId).length}`,
+            summary: `全自动制作：提取 ${res.extractedTails.length} · 已上传 ${uploadedTails} · 新解锁 ${unlockedShots}`,
             errors: res.errors
           });
         } catch (err) {
@@ -622,32 +644,51 @@ export function useProductionFlow({
         return;
       }
 
-      const batch = candidates.slice(0, run.batchLimit);
-      publishAuto(
-        run,
-        'quoting',
-        `核价 ${batch.length} 段：${batch.join('、')}（已提交 ${run.submitted} 段 · ${run.spent} 积分）`
-      );
-      let quote: BatchQuote;
-      try {
-        quote = (await invoke('quote_batch', {
-          revision: plan.revision,
-          shotIds: batch,
-          projectId
-        })) as BatchQuote;
-      } catch (err) {
+      let batch = candidates.slice(0, run.batchLimit);
+      let quote: BatchQuote | null = null;
+      while (batch.length > 0) {
+        publishAuto(
+          run,
+          'quoting',
+          `核价 ${batch.length} 段：${batch.join('、')}（已提交 ${run.submitted} 段 · ${run.spent}${run.budgetLimit ? ` / ${run.budgetLimit}` : ''} 积分）`
+        );
+        try {
+          quote = (await invoke('quote_batch', {
+            revision: plan.revision,
+            shotIds: batch,
+            projectId
+          })) as BatchQuote;
+        } catch (err) {
+          finish(
+            'paused',
+            `核价失败：${err instanceof Error ? err.message : String(err)}`,
+            err instanceof Error ? err.message : String(err)
+          );
+          return;
+        }
+        if (run.batchBudgetLimit <= 0 || quote.totalPoints <= run.batchBudgetLimit) break;
+        const overPoints = quote.totalPoints;
+        const dropped = batch[batch.length - 1]!;
+        batch = batch.slice(0, -1);
+        quote = null;
+        logAuto(
+          'batch_trim',
+          `本批核价 ${overPoints} 积分超过每批上限 ${run.batchBudgetLimit}，自动移除 ${dropped} 后重算（剩余 ${batch.length} 段）`,
+          { shotIds: [dropped], totalPoints: overPoints, spent: run.spent }
+        );
+      }
+      if (run.stopRequested || !run.running) break;
+      if (!quote) {
         finish(
           'paused',
-          `核价失败：${err instanceof Error ? err.message : String(err)}`,
-          err instanceof Error ? err.message : String(err)
+          `单段核价已超过每批积分上限 ${run.batchBudgetLimit} 积分，已暂停；请提高每批积分上限或调整模型/时长`
         );
         return;
       }
-      if (run.stopRequested || !run.running) break;
-      if (run.spent + quote.totalPoints > run.budgetLimit) {
+      if (run.budgetLimit > 0 && run.spent + quote.totalPoints > run.budgetLimit) {
         finish(
           'paused',
-          `预算不足已暂停：本批需要 ${quote.totalPoints} 积分，已花费 ${run.spent} / 预算 ${run.budgetLimit} 积分；提高预算后点「继续全自动制作」`
+          `总预算不足已暂停：本批需要 ${quote.totalPoints} 积分，已花费 ${run.spent} / 总预算 ${run.budgetLimit} 积分；提高预算后点「继续全自动制作」`
         );
         return;
       }
@@ -683,10 +724,30 @@ export function useProductionFlow({
           retry.count += 1;
           retry.nextAt = Date.now() + Math.min(5 * 60_000, 30_000 * 2 ** Math.min(4, retry.count - 1));
           run.retries.set(item.shotId, retry);
+          logAuto(
+            'retry_scheduled',
+            `${item.shotId} 请求频繁，已安排 ${Math.round((retry.nextAt - Date.now()) / 1000)} 秒后自动重试`,
+            {
+              shotIds: [item.shotId],
+              spent: run.spent,
+              error: item.error
+            }
+          );
         } else if (!run.fatalErrors.includes(`${item.shotId}：${item.error}`)) {
           run.fatalErrors.push(`${item.shotId}：${item.error}`);
         }
       }
+      logAuto(
+        'batch_submitted',
+        `自动提交 ${res.submitted.length} 段${res.failed.length ? `，失败/未受理 ${res.failed.length} 段` : ''}（本批 ${charged} 积分，累计 ${run.spent} 积分）`,
+        {
+          planRevision: plan.revision,
+          shotIds: [...submittedIds],
+          totalPoints: charged,
+          spent: run.spent,
+          ...(res.failed.length ? { error: res.failed.map((item) => `${item.shotId}：${item.error}`).join('；') } : {})
+        }
+      );
       // Clear the batch selection so completed shots never linger as "current selection".
       setChecked(new Set());
       setJobReport({
@@ -703,14 +764,19 @@ export function useProductionFlow({
     }
   };
 
-  const startAutoProduction = (budgetLimit: number, batchLimit: number) => {
+  const startAutoProduction = (budgetLimit: number, batchLimit: number, batchBudgetLimit: number) => {
     if (autoRef.current?.running) return;
     const budget = Math.floor(Number(budgetLimit));
-    if (!Number.isFinite(budget) || budget <= 0) {
-      setError('请输入大于 0 的积分预算上限');
+    if (!Number.isFinite(budget) || budget < 0) {
+      setError('总预算上限不能为负数（0 表示不设总额上限）');
       return;
     }
-    const batch = Math.max(1, Math.min(10, Math.floor(Number(batchLimit) || 3)));
+    const batchCap = Math.floor(Number(batchBudgetLimit));
+    if (!Number.isFinite(batchCap) || batchCap <= 0) {
+      setError('请输入大于 0 的每批积分上限');
+      return;
+    }
+    const batch = Math.max(1, Math.min(50, Math.floor(Number(batchLimit) || 20)));
     let run = autoRef.current;
     if (!run || run.finished) {
       run = {
@@ -720,6 +786,7 @@ export function useProductionFlow({
         paused: false,
         budgetLimit: budget,
         batchLimit: batch,
+        batchBudgetLimit: batchCap,
         spent: 0,
         submitted: 0,
         failed: 0,
@@ -731,13 +798,23 @@ export function useProductionFlow({
       run.running = true;
       run.stopRequested = false;
       run.paused = false;
-      run.budgetLimit = budget;
+      if (budget > 0) run.budgetLimit = budget;
       run.batchLimit = batch;
+      run.batchBudgetLimit = batchCap;
     }
     // Clear stale per-batch selection/quote so finished shots never linger.
     setQuote(null);
     setChecked(new Set());
-    publishAuto(run, 'starting', `准备开始全自动制作（预算上限 ${run.budgetLimit} 积分 · 每批 ${run.batchLimit} 段）`);
+    logAuto(
+      'run_start',
+      `开始全自动制作：每批 ${run.batchLimit} 段 · 每批积分上限 ${run.batchBudgetLimit} · 总预算 ${run.budgetLimit > 0 ? `${run.budgetLimit} 积分` : '不限'}`,
+      { spent: run.spent }
+    );
+    publishAuto(
+      run,
+      'starting',
+      `准备开始全自动制作（每批 ${run.batchLimit} 段 · 每批上限 ${run.batchBudgetLimit} 积分 · 总预算 ${run.budgetLimit > 0 ? run.budgetLimit : '不限'}）`
+    );
     void autoLoop(run);
   };
 
@@ -745,6 +822,7 @@ export function useProductionFlow({
     const run = autoRef.current;
     if (!run?.running) return;
     run.stopRequested = true;
+    logAuto('pause_requested', `用户请求暂停（已提交 ${run.submitted} 段 · ${run.spent} 积分）`, { spent: run.spent });
     publishAuto(run, 'pausing', '正在暂停…');
   };
 

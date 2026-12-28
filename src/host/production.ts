@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 import { downloadFinishedVideos, type DownloadReport } from '../lingju/downloads.ts';
 
-import type { BatchQuote, PlanOptions, VideoJobRecord } from '../shared/types.ts';
+import type { AutoRunLogEntry, BatchQuote, PlanOptions, VideoJobRecord } from '../shared/types.ts';
 import { assertCondition } from '../shared/errors.ts';
 import { sha256Hex } from '../shared/crypto.ts';
 import { planRevision } from '../core/plan-revision.ts';
@@ -360,5 +360,44 @@ export class ProductionService {
         extraAllowedHosts: this.core.cfg.extraMediaHosts
       });
     });
+  }
+
+  async appendAutoLog(
+    sessionId: string,
+    args: {
+      workspaceDir?: string;
+      type: string;
+      message: string;
+      planRevision?: string;
+      shotIds?: string[];
+      totalPoints?: number;
+      spent?: number;
+      error?: string;
+    }
+  ): Promise<{ ok: true }> {
+    const workspaceRoot = await this.core.resolveWorkspaceRoot(sessionId, args.workspaceDir);
+    const repo = await this.core.repositoryFor(workspaceRoot);
+    await repo.appendAutoLog({
+      at: Date.now(),
+      type: args.type,
+      message: args.message,
+      ...(args.planRevision ? { planRevision: args.planRevision } : {}),
+      ...(args.shotIds && args.shotIds.length ? { shotIds: args.shotIds } : {}),
+      ...(args.totalPoints !== undefined ? { totalPoints: args.totalPoints } : {}),
+      ...(args.spent !== undefined ? { spent: args.spent } : {}),
+      ...(args.error ? { error: args.error } : {})
+    });
+    return { ok: true };
+  }
+
+  async readAutoLog(
+    sessionId: string,
+    args: { workspaceDir?: string; limit?: number } = {}
+  ): Promise<AutoRunLogEntry[]> {
+    const workspaceRoot = await this.core.resolveWorkspaceRoot(sessionId, args.workspaceDir);
+    const repo = await this.core.repositoryFor(workspaceRoot);
+    const entries = await repo.readAutoLog();
+    const limit = Math.min(500, Math.max(1, Math.floor(args.limit ?? 50)));
+    return entries.slice(-limit);
   }
 }

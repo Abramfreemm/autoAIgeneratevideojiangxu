@@ -43,6 +43,8 @@ export interface ActionArgs {
   refresh_assets: Second<'refreshAssets'>;
   blocking_plate: Second<'setBlockingPlate'>;
   ensure_output_dir: Second<'ensureOutputDir'>;
+  auto_log: Second<'appendAutoLog'>;
+  auto_log_read: Second<'readAutoLog'>;
 }
 
 export type ActionName = keyof ActionArgs;
@@ -307,7 +309,18 @@ const SPECS: Record<ActionName, ObjectSpec> = {
     action: { type: 'enum', values: ['render', 'remove'], required: true },
     workspaceDir: workspace()
   },
-  ensure_output_dir: { dir: str(), workspaceDir: workspace() }
+  ensure_output_dir: { dir: str(), workspaceDir: workspace() },
+  auto_log: {
+    workspaceDir: workspace(),
+    type: str({ required: true, nonEmpty: true }),
+    message: str({ required: true, nonEmpty: true }),
+    planRevision: str(),
+    shotIds: { type: 'stringArray', nonEmpty: true },
+    totalPoints: int({ min: 0 }),
+    spent: int({ min: 0 }),
+    error: str()
+  },
+  auto_log_read: { workspaceDir: workspace(), limit: int({ min: 1, max: 500 }) }
 };
 
 /**
