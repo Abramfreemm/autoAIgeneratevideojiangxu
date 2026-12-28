@@ -1,6 +1,6 @@
 # 匠序（`dsh-jiangxu-studio`）开发进度与换机说明
 
-> 当前版本 `dsh-jiangxu-studio@1.5.4`（首个正式发布版，见 [RELEASE-1.5.4.md](RELEASE-1.5.4.md)）。以下为早期设计与测试记录，仅供开发参考。
+> 当前版本 `dsh-jiangxu-studio@1.5.5`（首个正式发布版，见 [RELEASE-1.5.4.md](RELEASE-1.5.4.md)）。以下为早期设计与测试记录，仅供开发参考。
 > 原版快照日期：2026-12-24
 > 基线版本：`dsh-jiangxu-studio@1.0.0`
 > 适用环境：灵矩 AI / DeepSeek Harness（DSH）0.2.2-rc.x，Windows 优先

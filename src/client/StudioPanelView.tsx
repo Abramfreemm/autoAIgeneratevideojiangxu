@@ -399,7 +399,7 @@ export function StudioPanelView(model: StudioPanelModel & { view: StudioViewSnap
         plan,
         rows,
         busy,
-        dirty,
+        dirty: dirty || historical || configChanged,
         historical,
         connected,
         pending,

@@ -255,6 +255,7 @@ test('end-to-end workbench pipeline: plan -> quote -> submit -> sync with fake L
       aspectRatio: '9:16',
       maxSeconds: 30
     });
+    assert.equal(plan.templateVersion, 4, 'the selected domestic template is v4');
 
     // A short scene stays one generated segment; its duration follows the text at ~12 chars/second.
     assert.equal(plan.shots.length, 1);

@@ -11,6 +11,7 @@ export function planRevision(
     | 'scriptName'
     | 'sourceDigest'
     | 'planKey'
+    | 'templateVersion'
     | 'shots'
     | 'assetsCatalog'
     | 'colors'
@@ -25,6 +26,7 @@ export function planRevision(
     plan.scriptName,
     plan.sourceDigest,
     plan.planKey,
+    plan.templateVersion,
     plan.shots,
     plan.assetsCatalog,
     plan.colors,

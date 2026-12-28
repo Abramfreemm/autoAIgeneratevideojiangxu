@@ -5,6 +5,7 @@ import { formatEpisodeSelection } from '../shared/episodes.ts';
 import { Glyph, ProjectShelf, type Page } from './Director.tsx';
 import { PlanCompare } from './PlanCompare.tsx';
 import type { Translate } from './translations.ts';
+import { templatePace, templateSegmentCap } from '../core/rhythm.ts';
 
 export interface PlanProposal {
   before: string;
@@ -132,6 +133,8 @@ export function SetupSection(props: SetupSectionProps) {
     setSnippetStrategy,
     setTemplateId
   } = props;
+  const pace = templatePace(currentTemplate);
+  const segmentCap = templateSegmentCap(currentTemplate);
   const [projectPage, setProjectPage] = React.useState(0);
   React.useEffect(() => {
     setProjectPage(0);
@@ -648,7 +651,7 @@ export function SetupSection(props: SetupSectionProps) {
             h(
               'small',
               null,
-              '整段时长按原文约 12 字/秒自动计算（场景过长才自动拆段），并对齐模型时长档位；视频内小镜头 1.5–5 秒（最长 6 秒）'
+              `整段按原文${pace.hint}估时，单段最长约 ${segmentCap} 秒并对齐模型档位；国内仿真人对白上限 13 字/秒、目标约 10 字/秒，清晰吐字、按语义停顿，情绪重时放慢；视频内小镜头 1.5–5 秒（最长 6 秒）`
             )
           )
         )

@@ -170,6 +170,7 @@ export function useStudioPanelModel(input: StudioPanelModelInput) {
     (script !== plan.scriptName ||
       mode !== plan.mode ||
       templateId !== plan.templateId ||
+      (currentTemplate?.version ?? undefined) !== (plan.templateVersion ?? 3) ||
       modelCode !== (view.options.modelCode ?? '') ||
       aspectRatio !== view.options.aspectRatio ||
       resolution !== view.options.resolution ||

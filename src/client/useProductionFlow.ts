@@ -399,6 +399,7 @@ export function useProductionFlow({
       !visible ||
       busy ||
       dirty ||
+      configChanged ||
       quote ||
       !view.selectedProject ||
       view.connection.status !== 'connected'
@@ -422,7 +423,21 @@ export function useProductionFlow({
     void handleSyncRef.current(true).finally(() => {
       autoTailRunning.current = false;
     });
-  }, [autoTail, autoCheck, autoProduction.active, plan, view, page, review, visible, busy, dirty, quote, panelRef]);
+  }, [
+    autoTail,
+    autoCheck,
+    autoProduction.active,
+    plan,
+    view,
+    page,
+    review,
+    visible,
+    busy,
+    dirty,
+    configChanged,
+    quote,
+    panelRef
+  ]);
 
   const download = async (requestIds: string[]) => {
     setJobReport(null);

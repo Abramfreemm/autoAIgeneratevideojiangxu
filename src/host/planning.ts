@@ -786,6 +786,13 @@ export class PlanningService {
     return { revision: plan.revision, saved: args.rows.map((r) => r.id) };
   }
 
+  async readAutoRunLog(sessionId: string, args: { workspaceDir?: string; limit?: number } = {}) {
+    const workspaceRoot = await this.core.resolveWorkspaceRoot(sessionId, args.workspaceDir);
+    const repo = await this.core.repositoryFor(workspaceRoot);
+    const limit = Math.min(200, Math.max(1, Math.floor(args.limit ?? 50)));
+    return (await repo.readAutoLog()).slice(-limit);
+  }
+
   async exportIssueReport(sessionId: string, args: { workspaceDir?: string } = {}): Promise<IssueReportExport> {
     const workspaceRoot = await this.core.resolveWorkspaceRoot(sessionId, args.workspaceDir);
     const stored = await this.core.ownedState(await this.core.repositoryFor(workspaceRoot), workspaceRoot);

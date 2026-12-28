@@ -5,7 +5,10 @@ import {
   RHYTHM_PROMPT_RULES,
   chooseShotSize,
   countContentChars,
-  estimateSecondsByChars
+  estimateSecondsByChars,
+  templatePace,
+  templateSegmentCap,
+  CN_TEMPLATE_VERSION
 } from '../../src/core/rhythm.ts';
 import { estimateLineSeconds, segmentSceneWithDP } from '../../src/core/segmenter.ts';
 import { compileShotPrompt } from '../../src/core/prompt-compiler.ts';
@@ -31,13 +34,35 @@ function stageWith(body: Array<[number, string]>): BlockingStageState {
   } as unknown as BlockingStageState;
 }
 
-test('节奏规则：每行按 12 字/秒 + 0.25 秒停顿估算，不再封顶为 5 秒', () => {
+test('节奏规则：海外与旧模板基线按 12 字/秒 + 0.25 秒停顿估算', () => {
   assert.equal(RHYTHM.charsPerSecond, 12);
   assert.equal(countContentChars('你好，世界！'), 4);
   assert.equal(estimateSecondsByChars('字'.repeat(24)), 2);
   assert.equal(estimateLineSeconds('甲：' + '字'.repeat(24)), 2.25);
   assert.equal(estimateLineSeconds('△ ' + '字'.repeat(36)), 3.25);
   assert.ok(estimateLineSeconds('△ ' + '字'.repeat(120)) > 10);
+});
+
+test('国内仿真人 v4：按 10 字/秒目标给中文对白留时间，海外与 v3 模板保持 12 字/秒', async () => {
+  const registry = await PromptTemplateRegistry.loadDefault();
+  const cn = registry.get('realistic-cn-vertical');
+  const overseas = registry.get('realistic-overseas-vertical');
+  assert.equal(cn.version, CN_TEMPLATE_VERSION);
+  assert.deepEqual(templatePace(cn).charsPerSecond, 10);
+  assert.equal(templatePace(cn).hint, '8–13 字/秒，常态约 10 字/秒');
+  assert.equal(templateSegmentCap(cn), 32);
+  assert.equal(templatePace(overseas).charsPerSecond, 12);
+  assert.equal(templateSegmentCap(overseas), 26);
+  assert.equal(templatePace({ id: 'realistic-cn-vertical', version: 3 }).charsPerSecond, 12);
+  assert.equal(estimateSecondsByChars('字'.repeat(100), templatePace(cn).charsPerSecond), 10);
+
+  const chars292 = '甲：' + '字'.repeat(292);
+  assert.equal(estimateLineSeconds(chars292, templatePace(cn).charsPerSecond), 29.45);
+  const cnGroups = segmentSceneWithDP([stageWith([[1, chars292]])], templateSegmentCap(cn), cn);
+  assert.equal(cnGroups.length, 1, 'a ~292-character domestic scene remains one ~30s generation segment');
+  assert.equal(cnGroups[0]!.estimatedSeconds, 29.4);
+  const overseasGroups = segmentSceneWithDP([stageWith([[1, chars292]])], templateSegmentCap(overseas), overseas);
+  assert.equal(overseasGroups[0]!.estimatedSeconds, 24.6, 'overseas legacy pace is unchanged');
 });
 
 test('节奏规则：忠实保留剧本原文，整场按原文时长合并为一个生成段', () => {
@@ -138,21 +163,30 @@ test('节奏规则：段内小镜头景别不三连相同，运镜仅限固定/�
   });
 });
 
-test('节奏规则：两套内置模板正文都包含完整节奏硬性规则（并说明单镜指段内小镜头）', async () => {
+test('节奏规则：海外模板保留旧基线，国内模板 v4 明确 8–13 字/秒与自然停顿', async () => {
   const registry = await PromptTemplateRegistry.loadDefault();
-  for (const template of registry.list()) {
-    for (const line of RHYTHM_PROMPT_RULES.split('\n')) {
-      assert.ok(template.body.includes(line), `${template.id} missing rhythm rule: ${line}`);
-    }
+  const overseas = registry.get('realistic-overseas-vertical');
+  const cn = registry.get('realistic-cn-vertical');
+  for (const line of RHYTHM_PROMPT_RULES.split('\n')) {
+    assert.ok(overseas.body.includes(line), `${overseas.id} missing legacy rhythm rule: ${line}`);
+  }
+  assert.ok(cn.body.includes('每秒 8–13 个汉字，常态约 10 个字/秒'));
+  assert.ok(cn.body.includes('13 字/秒是上限，不是目标'));
+  assert.ok(cn.body.includes('按标点和语义自然换气、停顿'));
+  assert.ok(cn.body.includes('不要为了赶切点加快语速或吞字'));
+  assert.ok(!cn.body.includes('目标时长（秒）≈ 总字数 ÷ 12'));
+  for (const template of [cn, overseas]) {
     assert.ok(template.body.includes('单镜时长：1.5–5 秒'));
     assert.ok(template.body.includes('以下“单镜”指本段生成视频内部的小镜头'));
-    assert.ok(template.body.includes('整段时长由本段原文按约 12 字/秒自动计算'));
     assert.ok(!template.body.includes('单镜头最长不超过3秒'));
   }
+  const fallback = new PromptTemplateRegistry().get('realistic-cn-vertical');
+  assert.equal(fallback.version, CN_TEMPLATE_VERSION);
+  assert.ok(fallback.body.includes('每秒 8–13 个汉字，常态约 10 个字/秒'));
 });
 
 test('节奏规则：镜头提示词写明整段时长对应的原文、字数与镜内小镜头节奏', async () => {
-  const template = (await PromptTemplateRegistry.loadDefault()).get('realistic-cn-vertical');
+  const template = (await PromptTemplateRegistry.loadDefault()).get('realistic-overseas-vertical');
   const out = compileShotPrompt({
     mode: 'workbench',
     template,
@@ -166,10 +200,35 @@ test('节奏规则：镜头提示词写明整段时长对应的原文、字数�
     beats: [{ line: 1, startSec: 0, endSec: 1.5, cue: '近景，固定镜头，说完即切', text: '甲：我们走吧。' }],
     hasPreviousInScene: false
   });
-  assert.ok(out.prefix.includes('本镜节奏：整段 26 秒对应原文约 5 字（约 12 字/秒）'));
-  assert.ok(out.prefix.includes('请在镜内按节奏规则拆成 1.5–5 秒小镜头'));
+  assert.ok(out.prefix.includes('本镜节奏：整段 26 秒对应原文约 4 字（约 12 字/秒）'));
+  assert.ok(out.prefix.includes('视频内请按节奏规则拆成 1.5–5 秒小镜头'));
   assert.ok(out.prefix.includes('每个小镜头 1 个主要动作 + 最多 1 句台词'));
   assert.ok(out.prefix.includes('不补空镜、不慢放、不长静止'));
   // The rhythm line is guidance only; the spoken source stays unchanged.
   assert.equal(out.direction, '甲：我们走吧。');
+});
+
+test('国内 v4 生成提示词同时提供 8–13 字/秒上限、约 10 字/秒目标并禁止吞字提速', async () => {
+  const template = (await PromptTemplateRegistry.loadDefault()).get('realistic-cn-vertical');
+  const line = '甲：' + '字'.repeat(292);
+  const pace = templatePace(template);
+  const duration = Math.ceil(estimateLineSeconds(line, pace.charsPerSecond));
+  const out = compileShotPrompt({
+    mode: 'workbench',
+    template,
+    modelCode: 'happywan-mv',
+    heading: '1-1 客厅 内 夜',
+    duration,
+    references: [],
+    positions: {},
+    voiceOnly: [],
+    source: line,
+    beats: [{ line: 1, startSec: 0, endSec: 29.5, cue: '近景，固定镜头', text: line }],
+    hasPreviousInScene: false
+  });
+  assert.equal(duration, 30);
+  assert.ok(out.prefix.includes('本镜节奏：整段 30 秒对应原文约 292 字（8–13 字/秒，常态约 10 字/秒）'));
+  assert.ok(out.prefix.includes('13 字/秒是上限不是目标'));
+  assert.ok(out.prefix.includes('不要为赶切点提速或吞字'));
+  assert.ok(out.prefix.includes('自然换气停顿'));
 });

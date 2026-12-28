@@ -1,17 +1,18 @@
+import type { PromptTemplate } from '../shared/types.ts';
+
 /**
  * Directing rhythm rules for Chinese short-drama videos.
  *
  * Two levels:
  * 1. Generated segments (镜头表 rows): faithful script text, duration follows the
- *    original text at about 12 characters per second (plus a short pause per line).
- *    Whole scenes stay together until they exceed the segment limit, so a segment
- *    is typically 10–26 seconds, not 3–4 seconds.
+ *    selected template's reading pace (plus a short pause per line).
+ *    Whole scenes stay together until they exceed the template's segment limit.
  * 2. Sub-shots inside one generated video (AI analysis in the prompt): 1.5–5s each,
  *    1 main action + at most 1 dialogue line, no 3 identical shot sizes in a row,
  *    one camera move only.
  */
 export const RHYTHM = {
-  /** Average content density: 11–13 Chinese characters per second, target 12. */
+  /** Baseline reading pace for overseas and legacy templates. */
   charsPerSecond: 12,
   /** Short breath/pause allowance per script line when estimating segment length. */
   linePauseSeconds: 0.25,
@@ -20,25 +21,54 @@ export const RHYTHM = {
   maxSubShotSeconds: 5,
   hardMaxSubShotSeconds: 6,
   targetSubShotSeconds: 4,
-  /** Preferred maximum length of one generated segment (~26s reproduces the 26/20/13s example); also limited by the model. */
+  /** Maximum length of one generated segment; also limited by the model. */
   maxSegmentSeconds: 26,
   maxSameShotSizeRun: 2
 } as const;
+
+export const CN_TEMPLATE_ID = 'realistic-cn-vertical';
+export const CN_TEMPLATE_VERSION = 4;
+const CN_TARGET = 10;
+const CN_PACE = { charsPerSecond: CN_TARGET, segmentMaxSeconds: 32, hint: `8–13 字/秒，常态约 ${CN_TARGET} 字/秒` };
+const BASE_PACE = { charsPerSecond: RHYTHM.charsPerSecond, hint: `约 ${RHYTHM.charsPerSecond} 字/秒` };
+
+/** The segment budget, shot prefix and setup hint must use the same rate. */
+export function templatePace(template?: Pick<PromptTemplate, 'id' | 'version'>) {
+  return template?.id === CN_TEMPLATE_ID && template.version >= CN_TEMPLATE_VERSION ? CN_PACE : BASE_PACE;
+}
+
+export function templateSegmentCap(template?: Pick<PromptTemplate, 'id' | 'version'>): number {
+  const pace = templatePace(template);
+  return 'segmentMaxSeconds' in pace ? pace.segmentMaxSeconds : RHYTHM.maxSegmentSeconds;
+}
 
 export const SHOT_SIZES = ['特写', '近景', '中近景', '中景', '中全景'] as const;
 export type ShotSize = (typeof SHOT_SIZES)[number];
 export type CameraMove = '固定镜头' | '极慢推' | '轻微跟';
 
-/** The rule block appended to every AI-facing prompt template. */
-export const RHYTHM_PROMPT_RULES = [
-  '【节奏硬性规则｜优先保证信息密度高、不拖沓；以下“单镜”指本段生成视频内部的小镜头，整段时长由本段原文按约 12 字/秒自动计算】',
-  '- 内容密度：平均每秒承载 11–13 个汉字（参考标准 10–15 字/秒）；目标时长（秒）≈ 总字数 ÷ 12。单句台词尽量控制在 12 字以内，最长不超过 18 字；超长台词在镜内拆成多个短镜头，但不得改写、删减或增添台词原文。',
+const SUB_SHOT_RULES = [
   '- 单镜时长：1.5–5 秒（平均 3–4 秒），绝对禁止超过 6 秒；小镜头时长之和等于本段整段时长。',
   '- 一个小镜头只允许：1 个主要动作 + 最多 1 句台词。',
   '- 任意连续 2 秒内必须出现新信息（新动作、新表情、新反应、新道具或新台词）。',
   '- 禁止连续 3 个以上相同景别。',
   '- 全片使用正常实时速度，禁止无必要慢动作、长静止和空镜填充。',
-  '- 运镜只允许一种：固定 / 极慢推 / 轻微跟，同一镜头内禁止多重运镜。',
+  '- 运镜只允许一种：固定 / 极慢推 / 轻微跟，同一镜头内禁止多重运镜。'
+];
+
+/** Pace rules used only by the domestic realistic-human template v4+. */
+export const CN_RHYTHM_PROMPT_RULES = [
+  `【节奏硬性规则｜自然对白优先；以下“单镜”指本段生成视频内部的小镜头，整段时长按本段原文约 ${CN_TARGET} 字/秒自动计算】`,
+  `- 中文对白、旁白及 OS/VO 语速：每秒 8–13 个汉字，常态约 ${CN_TARGET} 个字/秒；13 字/秒是上限，不是目标。按标点和语义自然换气、停顿，情绪重时放慢。`,
+  '- 单句台词尽量控制在 12 字以内，最长不超过 18 字；长台词可以跨镜头连续说完，严禁改写、删减、吞字、连读或为了赶切点提速。',
+  ...SUB_SHOT_RULES,
+  '用动作、表情和反应镜头保持画面节奏；自然发音、清晰吐字，情绪重时放慢，禁播音腔机器朗读。'
+].join('\n');
+
+/** Legacy 12 chars/second rule block; retained for overseas template v3. */
+export const RHYTHM_PROMPT_RULES = [
+  '【节奏硬性规则｜优先保证信息密度高、不拖沓；以下“单镜”指本段生成视频内部的小镜头，整段时长由本段原文按约 12 字/秒自动计算】',
+  '- 内容密度：平均每秒承载 11–13 个汉字（参考标准 10–15 字/秒）；目标时长（秒）≈ 总字数 ÷ 12。单句台词尽量控制在 12 字以内，最长不超过 18 字；超长台词在镜内拆成多个短镜头，但不得改写、删减或增添台词原文。',
+  ...SUB_SHOT_RULES,
   '生成时优先保证节奏紧凑、信息密度高；任何会导致画面等待或拖沓的处理都必须避免。'
 ].join('\n');
 
@@ -47,9 +77,20 @@ export function countContentChars(text: string): number {
   return Array.from(text.replace(/[\s\p{P}△▲]/gu, '')).length;
 }
 
-/** Raw content-density duration: characters ÷ 12 (no clamping; used for segment totals). */
-export function estimateSecondsByChars(text: string): number {
-  return countContentChars(text) / RHYTHM.charsPerSecond;
+const SCRIPT_DIALOGUE_RE = /^△?([^\s△▲【：:][^△▲【：:]{0,39})[：:](.+)$/;
+
+/** Match segment timing: count dialogue words, not the speaker label or tone parenthetical. */
+export function countScriptContentChars(text: string): number {
+  return text.split(/\r?\n/).reduce((total, line) => {
+    const match = SCRIPT_DIALOGUE_RE.exec(line);
+    const content = match ? (match[2] ?? '').replace(/（[^）]*）|\([^)]*\)/g, '') : line;
+    return total + countContentChars(content);
+  }, 0);
+}
+
+/** Raw duration before pauses and rounding to the model's supported duration. */
+export function estimateSecondsByChars(text: string, charsPerSecond: number = RHYTHM.charsPerSecond): number {
+  return countContentChars(text) / charsPerSecond;
 }
 
 /** Never produce 3 identical sub-shot sizes in a row. */

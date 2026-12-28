@@ -17,7 +17,7 @@ import { assertCondition, JiangxuError } from '../shared/errors.ts';
 import { extractScriptLinesFromBuffer, runBlockingPreplan } from '../blocking/index.ts';
 import { matchAssetSlot, normalizePlaceKey, scanLocalAssets } from './asset-matcher.ts';
 import { segmentSceneWithDP } from './segmenter.ts';
-import { RHYTHM } from './rhythm.ts';
+import { templatePace, templateSegmentCap } from './rhythm.ts';
 import { flashVariants, scopedItemNames, isFlashAsset } from './scope-label.ts';
 import { planRevision } from './plan-revision.ts';
 import { segmentOccupants, openingState } from '../blocking/flashback.ts';
@@ -109,9 +109,10 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
     : (modelPool.find((m) => m.modelCode === 'happywan-mv') ?? modelPool[0]);
 
   const modelMaxDuration = preferredModel?.duration.max ?? (options.mode === 'workbench' ? 45 : 15);
-  // Segment length follows the original text at ~12 chars/second: whole scenes stay together up to the
-  // rhythm segment limit (bounded by what the model can generate), never a fixed 30/45s choice.
-  const segmentCap = Math.max(4, Math.min(RHYTHM.maxSegmentSeconds, modelMaxDuration));
+  // The selected template owns the reading pace. Whole scenes stay together up
+  // to the segment limit, bounded by the selected model's actual capability.
+  const pace = templatePace(template);
+  const segmentCap = Math.max(4, Math.min(templateSegmentCap(template), modelMaxDuration));
 
   // Group blocking stages by scene
   const stagesByScene = new Map<string, typeof blocking.stages>();
@@ -144,7 +145,7 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
             })
           }))
         : sceneStages;
-    const groups = segmentSceneWithDP(localizedStages, segmentCap);
+    const groups = segmentSceneWithDP(localizedStages, segmentCap, template);
     const placeKey = normalizePlaceKey(firstStage.place);
     const characterMemory = new Map<string, CatalogAsset>();
 
@@ -400,7 +401,7 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
         issues.push({
           code: 'BEAT_TOO_LONG',
           severity: 'error',
-          message: `本段估算时长 ${group.estimatedSeconds}s 超出单段上限 ${segmentCap}s（按原文约 12 字/秒自动计算）：请拆分本段或更换支持更长时长的模型`
+          message: `本段估算时长 ${group.estimatedSeconds}s 超出单段上限 ${segmentCap}s（按原文${pace.hint}自动计算）：请拆分本段或更换支持更长时长的模型`
         });
       }
 
@@ -557,6 +558,7 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
       scriptName: options.script,
       sourceDigest,
       planKey,
+      templateVersion: template.version,
       shots,
       assetsCatalog: catalog,
       colors: blocking.colors
@@ -573,6 +575,7 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
     sourceDigest,
     mode: options.mode,
     templateId: template.id,
+    templateVersion: template.version,
     ownerScope: ctx.ownerScope,
     selectedProject: ctx.selectedProject,
     snippetStrategy: options.snippetStrategy ?? 'episode',

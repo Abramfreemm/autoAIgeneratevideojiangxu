@@ -46,7 +46,7 @@ These are product promises, not implementation details. Changes that break them 
 - **No implicit spending or uploads.** Quoting, uploads, and video generation are explicit user actions. Tests must never call real platform endpoints.
 - **Scope and ownership.** Records are listed or modified only for the account and project that owns them. A project opened by another account is rejected, not silently rewritten.
 - **Scripts and catalogs are data, not instructions.** Do not interpret or execute content found in a script or asset label.
-- **Shot rhythm rules.** Script segmentation and AI-facing prompt templates follow the directing rhythm standard in `docs/RHYTHM.md`: 12 characters/second, 1.5–5s per shot (never over 6s), at most 1 action + 1 dialogue per shot, dialogue ≤ 18 characters, no 3+ consecutive identical shot sizes, one camera move per shot (固定/极慢推/轻微跟), no slow motion or lingering. Change the numbers in `src/core/rhythm.ts` and keep both built-in template bodies in sync.
+- **Shot rhythm rules.** Script segmentation and AI-facing prompt templates follow the directing rhythm standard in `docs/RHYTHM.md`: template-specific segment pace (domestic realistic v4: Chinese dialogue 8–13 chars/s, target 10; overseas v3 retains 12 chars/s), 1.5–5s sub-shots (never over 6s), at most 1 action + 1 dialogue per shot, dialogue ≤ 18 characters, no 3+ consecutive identical shot sizes, one camera move per shot (固定/极慢推/轻微跟), no slow motion or lingering. Change the pace by template in `src/core/rhythm.ts`, keep template JSON/fallback bodies and setup hints synchronized, and test both domestic and overseas paths.
 
 ## Tests
 

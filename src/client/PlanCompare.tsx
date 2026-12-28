@@ -33,6 +33,14 @@ export function PlanCompare({
     current.delete(s.id);
     if (!prev) return [{ id: s.id, reasons: [z ? '新增段' : 'New shot'] }];
     const reasons: string[] = [];
+    const oldTemplateVersion = before.templateVersion ?? 3;
+    const newTemplateVersion = after.templateVersion ?? 3;
+    if (oldTemplateVersion !== newTemplateVersion)
+      reasons.push(
+        z
+          ? `模板 v${oldTemplateVersion} → v${newTemplateVersion}`
+          : `Template v${oldTemplateVersion} → v${newTemplateVersion}`
+      );
     if (s.issues.some((i) => i.code === 'EDIT_NEEDS_REVIEW')) reasons.push(z ? '手工稿待复核' : 'Review edits');
     if (s.source !== prev.source) reasons.push(z ? '原文变化' : 'Source changed');
     if (s.duration !== prev.duration) reasons.push(`${prev.duration}s → ${s.duration}s`);

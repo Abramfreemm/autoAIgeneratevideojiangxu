@@ -1,5 +1,5 @@
 import type { BlockingStageState, ScriptBeat } from '../shared/types.ts';
-import { RHYTHM, chooseShotSize, countContentChars, type CameraMove, type ShotSize } from './rhythm.ts';
+import { RHYTHM, chooseShotSize, countContentChars, templatePace, type CameraMove, type ShotSize } from './rhythm.ts';
 
 export interface SceneUnit {
   line: number;
@@ -17,11 +17,11 @@ export interface SegmentedGroup {
 const DIALOGUE_RE = /^△?([^\s△▲【：:][^△▲【：:]{0,39})[：:](.+)$/;
 
 /**
- * Duration of one script line: content characters at 12 characters per second
- * plus a small pause per line. Speaker names and punctuation do not count.
+ * Duration of one script line: content characters at the template's reading
+ * pace plus a small pause per line. Speaker names and punctuation do not count.
  * No upper clamp: a long line contributes its real duration to the segment.
  */
-export function estimateLineSeconds(text: string): number {
+export function estimateLineSeconds(text: string, charsPerSecond: number = RHYTHM.charsPerSecond): number {
   const round = (value: number) => Math.max(0.5, Number(value.toFixed(2)));
   const match = DIALOGUE_RE.exec(text);
   if (match) {
@@ -35,22 +35,22 @@ export function estimateLineSeconds(text: string): number {
         .filter(Boolean).length;
       return round(words / 2.6 + RHYTHM.linePauseSeconds);
     }
-    return round(countContentChars(rawContent) / RHYTHM.charsPerSecond + RHYTHM.linePauseSeconds);
+    return round(countContentChars(rawContent) / charsPerSecond + RHYTHM.linePauseSeconds);
   }
-  return round(countContentChars(text) / RHYTHM.charsPerSecond + RHYTHM.linePauseSeconds);
+  return round(countContentChars(text) / charsPerSecond + RHYTHM.linePauseSeconds);
 }
 
 /**
  * Keep the original script line verbatim. Only a single line longer than the
  * whole segment limit is split at punctuation, without rewriting its text.
  */
-function splitForCap(text: string, capSeconds: number): string[] {
-  if (estimateLineSeconds(text) <= capSeconds) return [text];
+function splitForCap(text: string, capSeconds: number, charsPerSecond: number): string[] {
+  if (estimateLineSeconds(text, charsPerSecond) <= capSeconds) return [text];
   const pieces = text.split(/(?<=[，。？！；、…])/).filter((piece) => piece.length > 0);
   const chunks: string[] = [];
   let current = '';
   for (const piece of pieces.length ? pieces : [text]) {
-    if (current && estimateLineSeconds(current + piece) > capSeconds) {
+    if (current && estimateLineSeconds(current + piece, charsPerSecond) > capSeconds) {
       chunks.push(current);
       current = '';
     }
@@ -102,14 +102,19 @@ function buildBeats(units: SceneUnit[], sizeHistory: ShotSize[]): ScriptBeat[] {
 /**
  * Dynamic-programming scene segmenter for generated segments:
  * groups complete script lines into segments whose estimated duration follows
- * the original text at about 12 characters per second. Segments are kept whole
- * up to the cap (typically 30s or the model limit); cuts prefer natural
+ * the selected template's characters-per-second target. Segments are kept whole
+ * up to the cap (the template segment limit or the model limit); cuts prefer natural
  * boundaries before a new action line, and question/answer pairs stay together.
  * The source text is never rewritten, and intra-segment sub-shot rhythm (1.5–5s
  * cuts, one action + one dialogue per sub-shot) is left to the AI prompt.
  */
-export function segmentSceneWithDP(states: BlockingStageState[], maxEffectiveSeconds: number): SegmentedGroup[] {
+export function segmentSceneWithDP(
+  states: BlockingStageState[],
+  maxEffectiveSeconds: number,
+  template?: { id: string; version: number }
+): SegmentedGroup[] {
   const cap = Math.max(RHYTHM.minSubShotSeconds, maxEffectiveSeconds);
+  const charsPerSecond = templatePace(template).charsPerSecond;
   const rawUnits: Array<{ line: number; text: string; stage: BlockingStageState }> = [];
   for (const stage of states) {
     for (const [line, text] of stage.body) {
@@ -119,8 +124,8 @@ export function segmentSceneWithDP(states: BlockingStageState[], maxEffectiveSec
 
   const units: SceneUnit[] = [];
   for (const unit of rawUnits) {
-    for (const text of splitForCap(unit.text, cap)) {
-      units.push({ ...unit, text, cost: estimateLineSeconds(text) });
+    for (const text of splitForCap(unit.text, cap, charsPerSecond)) {
+      units.push({ ...unit, text, cost: estimateLineSeconds(text, charsPerSecond) });
     }
   }
 

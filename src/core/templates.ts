@@ -4,7 +4,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { PromptTemplate } from '../shared/types.ts';
 import { JiangxuError } from '../shared/errors.ts';
-import { RHYTHM_PROMPT_RULES } from './rhythm.ts';
+import { CN_RHYTHM_PROMPT_RULES, CN_TEMPLATE_VERSION, RHYTHM_PROMPT_RULES } from './rhythm.ts';
 
 const NEW_SHOT_PROMPT_BODY = `短剧分镜，9:16竖屏。
 ${RHYTHM_PROMPT_RULES}
@@ -14,18 +14,23 @@ ${RHYTHM_PROMPT_RULES}
 声音：仅人物对白（真人电影表演）+ 环境自然音效；无BGM、无任何非音效音乐。
 严格限制：剧本中带 OS、VO、画外音、心声 的台词只允许作为画外音/内心声出现，角色嘴部必须闭合、不得有说话口型或口型动作，画面只表现动作、环境或他人反应。`;
 
+const NEW_CN_SHOT_PROMPT_BODY = NEW_SHOT_PROMPT_BODY.replace(RHYTHM_PROMPT_RULES, CN_RHYTHM_PROMPT_RULES).replace(
+  '说话气息自然连贯，允许停顿吞字与尾音变化，禁播音腔机器朗读。',
+  '说话时自然发音、清晰吐字，按标点和语义自然换气停顿；情绪重的对白放慢，不抢拍、不吞字、不连读、不赶切点，禁播音腔机器朗读。'
+);
+
 const DEFAULT_FALLBACK_TEMPLATES: PromptTemplate[] = [
   {
     id: 'realistic-cn-vertical',
     name: 'AI国内仿真人（写实竖屏 9:16）',
-    version: 3,
+    version: CN_TEMPLATE_VERSION,
     aspectRatio: '9:16',
     description:
       '面向国内写实真人短剧：中文对白、国内实景与东亚真人面孔，使用统一的新版短剧分镜/表演/画面/声音提示词前缀。',
     dialogueLanguage: 'zh',
     referenceSyntax: 'default',
     promptLayout: 'standard',
-    body: NEW_SHOT_PROMPT_BODY
+    body: NEW_CN_SHOT_PROMPT_BODY
   },
   {
     id: 'realistic-overseas-vertical',

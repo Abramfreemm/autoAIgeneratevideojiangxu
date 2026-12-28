@@ -369,6 +369,7 @@ export interface ProjectPlan {
   sourceDigest: string;
   mode: PlanMode;
   templateId: string;
+  templateVersion?: number;
   ownerScope: string;
   selectedProject?: LingjuProjectSummary;
   snippetStrategy?: SnippetStrategy;
