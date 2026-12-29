@@ -517,14 +517,14 @@ export function useProductionFlow({
       run.finished = phase === 'done';
       run.paused = phase !== 'done';
       publishAuto(run, phase, message, error);
-      await await logAuto(phase === 'done' ? 'run_done' : phase === 'error' ? 'run_error' : 'run_paused', message, {
+      await logAuto(phase === 'done' ? 'run_done' : phase === 'error' ? 'run_error' : 'run_paused', message, {
         ...(error ? { error } : {}),
         spent: run.spent
       });
       setJobReport({ summary: `全自动制作：${message}`, errors: error ? [error] : [] });
     };
 
-    await await logAuto(
+    await logAuto(
       'run_start',
       `${run.submitted > 0 ? '继续' : '开始'}全自动制作：每批 ${run.batchLimit} 段 · 每批积分上限 ${run.batchBudgetLimit} · 总预算 ${run.budgetLimit > 0 ? `${run.budgetLimit} 积分` : '不限'}`,
       { spent: run.spent }
@@ -619,6 +619,39 @@ export function useProductionFlow({
 
       const prod = productionState(plan.shots, jobs);
       const now = Date.now();
+      const unknownJobs = jobs.filter((job) => job.status === 'submission_unknown');
+      const unknown = unknownJobs.find((job) => {
+        const shot = plan.shots.find((s) => s.id === job.shotId);
+        return shot && prod.eligible.has(shot.id);
+      });
+      if (unknown) {
+        // A lost task_id is not final: reconcile with the platform first, then keep
+        // the loop alive. Never resubmit a shot that has an unknown receipt.
+        publishAuto(run, 'reconciling', `核对待确认任务 ${unknown.shotId}…`);
+        await pauseAutoSleep(3000, run);
+        if (!run.running || run.stopRequested) break;
+        try {
+          await invokeAuto('sync_report', { pollOnly: true, projectId });
+        } catch {
+          /* transient network error: retry on the next loop */
+        }
+        snapshot = (await refresh()) ?? snapshot;
+        const prodAfter = productionState(plan.shots, snapshot.jobs ?? []);
+        const stillUnknown = (snapshot.jobs ?? []).some(
+          (job) =>
+            job.status === 'submission_unknown' &&
+            plan.shots.some((s) => s.id === job.shotId && prodAfter.eligible.has(s.id))
+        );
+        if (stillUnknown) {
+          await finish(
+            'paused',
+            `镜头 ${unknown.shotId} 的提交结果仍待核对，请先在灵矩平台核对或稍后再继续`,
+            `待核对：${unknown.shotId}`
+          );
+          return;
+        }
+        continue;
+      }
       const candidates: string[] = [];
       const retryWait: number[] = [];
       for (const shot of plan.shots) {
@@ -644,10 +677,6 @@ export function useProductionFlow({
           if (!run.fatalErrors.includes(`${shot.id}：${last.error ?? '平台任务失败'}`))
             run.fatalErrors.push(`${shot.id}：${last.error ?? '平台任务失败'}`);
           continue;
-        }
-        if (last && last.status === 'submission_unknown') {
-          await finish('error', `镜头 ${shot.id} 的提交结果待核对，请先在灵矩平台核对后再继续`, `待核对：${shot.id}`);
-          return;
         }
         if (!prod.eligible.has(shot.id)) continue;
         const status = prod.statusOf(shot);

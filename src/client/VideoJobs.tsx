@@ -18,6 +18,7 @@ interface Props {
   retryCount: number;
   onRetry: () => void;
   onSync: (extract: boolean) => void;
+  onReconcile: () => void;
   onDownload: (ids: string[]) => void;
   outputDir: string;
   auto: boolean;
@@ -275,6 +276,7 @@ function ReceiptPanel({
   retryCount,
   onRetry,
   onSync,
+  onReconcile,
   onDownload,
   outputDir,
   auto,
@@ -346,6 +348,22 @@ function ReceiptPanel({
             {icon('sync')}
             {t('sync')}
           </button>
+          {unconfirmed > 0 && (
+            <button
+              type="button"
+              className="jx-btn jx-btn-primary"
+              disabled={busy}
+              onClick={onReconcile}
+              title={
+                zh
+                  ? '按同名新任务与提交时间对账，不会重复提交'
+                  : 'Reconcile by unique new task and submission time; never resubmits'
+              }
+            >
+              {icon('unknown')}
+              {zh ? '自动对账' : 'Reconcile'}
+            </button>
+          )}
         </div>
         <div className="jx-jobs-poll">
           <span role="status">

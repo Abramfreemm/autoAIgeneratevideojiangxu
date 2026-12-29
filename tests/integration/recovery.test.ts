@@ -198,3 +198,62 @@ test('不同版本不下载旧成片；续接下载失败返回错误且不会�
   assert.equal(repository.getTailFramesMap().size, 0);
   assert.equal(job.tailFrameAssetUrl, undefined);
 });
+
+test('提交回执丢失任务号时，按同名新任务与提交时间窗口自动对账并恢复成功', async (t) => {
+  const { dir, cleanup } = await temporary();
+  t.after(cleanup);
+  const repository = new StudioRepository(join(dir, 'data'));
+  const oldJob = {
+    requestId: 'old',
+    ownerScope: 'scope',
+    projectId: 1,
+    shotId: '2-1.1',
+    lineage: 'old',
+    status: 'succeeded',
+    taskId: '5818018',
+    snippetId: 2,
+    taskName: '2-1.1',
+    createdAt: Date.parse('2026-12-28T09:59:36')
+  } as VideoJobRecord;
+  const job = {
+    requestId: 'unknown',
+    ownerScope: 'scope',
+    projectId: 1,
+    shotId: '2-1.1',
+    lineage: 'new',
+    status: 'submission_unknown',
+    snippetId: 2,
+    taskName: '2-1.1',
+    createdAt: Date.parse('2026-12-29T08:56:52'),
+    updatedAt: Date.parse('2026-12-29T08:56:52')
+  } as VideoJobRecord;
+  await repository.upsertJob(oldJob);
+  await repository.upsertJob(job);
+  const ctx = {
+    workspaceRoot: dir,
+    ownerScope: 'scope',
+    project: { id: 1 },
+    repository,
+    client: {
+      listClipVideos: async () => ({
+        items: [
+          {
+            id: '5818018',
+            name: '2-1.1',
+            status: 1,
+            url: 'https://cdn.test/old.mp4',
+            createdAt: '2026-12-28 09:59:36'
+          },
+          { id: '5834624', name: '2-1.1', status: 1, url: 'https://cdn.test/new.mp4', createdAt: '2026-12-29 08:56:52' }
+        ]
+      }),
+      getTaskDetail: async () => ({ url: 'https://cdn.test/new.mp4' })
+    }
+  } as unknown as PipelineContext;
+  const result = await syncOwnerJobs(ctx, { pollOnly: true });
+  assert.equal(result.errors.length, 0);
+  const saved = repository.listJobsByOwner('scope').find((item) => item.requestId === 'unknown')!;
+  assert.equal(saved.taskId, '5834624');
+  assert.equal(saved.status, 'succeeded');
+  assert.equal(saved.videoUrl, 'https://cdn.test/new.mp4');
+});

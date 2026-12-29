@@ -111,6 +111,9 @@ export function DeliverySection(props: DeliverySectionProps) {
             if (state.retry[0]) chooseShot(rows.indexOf(state.retry[0]));
           },
           onSync: handleSync,
+          onReconcile: () => {
+            void handleSync(false);
+          },
           onDownload: download,
           outputDir: outputDirInput || '匠序/成片与尾帧',
           auto: autoCheck,

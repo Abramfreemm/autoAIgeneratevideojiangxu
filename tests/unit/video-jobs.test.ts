@@ -66,6 +66,7 @@ test('任务回执：同一镜头同一版本重试成功后，旧失败不再�
     retryCount: 0,
     onRetry: () => undefined,
     onSync: () => undefined,
+    onReconcile: () => undefined,
     onDownload: () => undefined,
     outputDir: '匠序/成片与尾帧',
     auto: false,

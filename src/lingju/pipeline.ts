@@ -586,7 +586,8 @@ export async function syncOwnerJobs(
   for (const job of allJobs) {
     opts.signal?.throwIfAborted();
     if (job.status === 'rejected' || job.status === 'failed') continue;
-    if (opts.pollOnly && !['pending', 'processing'].includes(job.status)) continue;
+    if (job.status === 'succeeded' && !job.taskId) continue;
+    if (opts.pollOnly && !['pending', 'processing', 'submission_unknown'].includes(job.status)) continue;
     if (job.status === 'succeeded' && job.videoUrl) {
       if (!opts.downloadVideos || !successor(job)) continue;
       const existing = ctx.repository.getTailFramesMap().get(job.lineage);
@@ -610,13 +611,34 @@ export async function syncOwnerJobs(
             ? job.shotId
             : '');
         const listed = await clipsForSnippet(job.snippetId, true);
-        const candidates = listed.items.filter(
-          (x) => (!exactName || x.name === exactName) && !allJobs.some((prior) => prior.taskId === x.id)
-        );
+        const usedTaskIds = new Set(allJobs.map((prior) => prior.taskId).filter((id): id is string => Boolean(id)));
+        const sameName = listed.items.filter((x) => (!exactName || x.name === exactName) && !usedTaskIds.has(x.id));
+        // When the platform response dropped the task id, a name may already exist
+        // from an older attempt. Match the candidate created around this submission
+        // (same local clock) so a retry can be reconciled without manual lookup.
+        const windowStart = job.createdAt - 10 * 60_000;
+        const windowEnd = Math.max(Date.now(), job.createdAt + 15 * 60_000);
+        const parseTime = (value: string | undefined): number | undefined => {
+          if (!value) return undefined;
+          const normalized = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(value)
+            ? `${value.replace(' ', 'T')}+08:00`
+            : value.replace(' ', 'T');
+          const ms = Date.parse(normalized);
+          return Number.isFinite(ms) ? ms : undefined;
+        };
+        const timed = sameName.filter((x) => {
+          const at = parseTime(x.createdAt);
+          return at !== undefined && at >= windowStart && at <= windowEnd;
+        });
+        const candidates = timed.length > 0 ? timed : sameName;
         if (exactName && candidates.length === 1 && candidates[0]!.id) {
           job.taskId = candidates[0]!.id;
+          job.syncError = undefined;
+        } else if (sameName.length === 1 && sameName[0]!.id) {
+          job.taskId = sameName[0]!.id;
+          job.syncError = undefined;
         } else {
-          job.syncError = '没有唯一可核实的回执，请在平台核对，切勿重复提交';
+          job.syncError = `没有唯一可核实的回执（同名候选 ${sameName.length} 个），请在平台核对，切勿重复提交`;
           errors.push(`${job.shotId}：${job.syncError}`);
           await ctx.repository.upsertJob(job);
           continue;
