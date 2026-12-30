@@ -27,14 +27,17 @@ export const RHYTHM = {
 } as const;
 
 export const CN_TEMPLATE_ID = 'realistic-cn-vertical';
-export const CN_TEMPLATE_VERSION = 4;
+/** Current built-in domestic template version. */
+export const CN_TEMPLATE_VERSION = 5;
+/** First version whose Chinese pace/timing follows the 10 chars/second target. */
+export const CN_PACE_VERSION = 4;
 const CN_TARGET = 10;
 const CN_PACE = { charsPerSecond: CN_TARGET, segmentMaxSeconds: 32, hint: `8–13 字/秒，常态约 ${CN_TARGET} 字/秒` };
 const BASE_PACE = { charsPerSecond: RHYTHM.charsPerSecond, hint: `约 ${RHYTHM.charsPerSecond} 字/秒` };
 
 /** The segment budget, shot prefix and setup hint must use the same rate. */
 export function templatePace(template?: Pick<PromptTemplate, 'id' | 'version'>) {
-  return template?.id === CN_TEMPLATE_ID && template.version >= CN_TEMPLATE_VERSION ? CN_PACE : BASE_PACE;
+  return template?.id === CN_TEMPLATE_ID && template.version >= CN_PACE_VERSION ? CN_PACE : BASE_PACE;
 }
 
 export function templateSegmentCap(template?: Pick<PromptTemplate, 'id' | 'version'>): number {

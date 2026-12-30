@@ -2,6 +2,8 @@ import type { ActorPosition, PromptTemplate, ResolvedReference, ScriptBeat } fro
 import { isDialogueText } from './bilingual.ts';
 import {
   chooseShotSize,
+  CN_TEMPLATE_ID,
+  CN_TEMPLATE_VERSION,
   countScriptContentChars,
   RHYTHM,
   templatePace,
@@ -170,7 +172,12 @@ export function compileShotPrompt(input: CompilePromptInput): CompiledPromptOutp
   const voiceLine = input.voiceOnly.length > 0 ? `仅声不入画：${input.voiceOnly.join('、')}。` : '';
   const contentChars = countScriptContentChars(input.beats.map((b) => b.text).join('\n') || input.source);
   const pace = templatePace(input.template);
-  const rhythmLine = `本镜节奏：整段 ${input.duration} 秒对应原文约 ${contentChars} 字（${pace.hint}）；自然发音、清晰吐字，按标点和语义自然换气停顿；${input.template.id === 'realistic-cn-vertical' && input.template.version >= 4 ? '13 字/秒是上限不是目标，不要为赶切点提速或吞字，情绪重的对白放慢并留反应时间。' : '不要为赶时长吞字或连读，情绪重的台词可放慢并留反应时间。'}视频内请按节奏规则拆成 1.5–5 秒小镜头（平均 3–4 秒，每个小镜头 1 个主要动作 + 最多 1 句台词，不连续 3 个同景别，运镜只用固定/极慢推/轻微跟），不补空镜、不慢放、不长静止。`;
+  // Domestic v5+ owns its full prefix body (红果女频短剧分镜): do not append the
+  // old rhythm paragraph, which would contradict its 3-second sub-shot rule.
+  const rhythmLine =
+    input.template.id === CN_TEMPLATE_ID && input.template.version >= CN_TEMPLATE_VERSION
+      ? ''
+      : `本镜节奏：整段 ${input.duration} 秒对应原文约 ${contentChars} 字（${pace.hint}）；自然发音、清晰吐字，按标点和语义自然换气停顿；${input.template.id === 'realistic-cn-vertical' && input.template.version >= 4 ? '13 字/秒是上限不是目标，不要为赶切点提速或吞字，情绪重的对白放慢并留反应时间。' : '不要为赶时长吞字或连读，情绪重的台词可放慢并留反应时间。'}视频内请按节奏规则拆成 1.5–5 秒小镜头（平均 3–4 秒，每个小镜头 1 个主要动作 + 最多 1 句台词，不连续 3 个同景别，运镜只用固定/极慢推/轻微跟），不补空镜、不慢放、不长静止。`;
 
   if (input.mode === 'workbench') {
     const isOverseasTable = input.template.promptLayout === 'overseas-shot-table';

@@ -153,3 +153,47 @@ test('镜头表组件：待复核提示、放入旧正文与确认使用新稿',
   assert.equal(buttonByText(container, '确认使用下方新稿').disabled, true);
   await act(async () => root.unmount());
 });
+
+test('分镜稿标签页内可直接编辑并保存正文，切换标签不丢失输入', async (t) => {
+  const dom = installDom();
+  t.after(() => dom.window.close());
+  const container = dom.window.document.getElementById('root')!;
+  const root = createRoot(container);
+  const { props, calls } = makeProps();
+  await act(async () => {
+    root.render(React.createElement(BoardSection, props));
+  });
+  assert.ok(!(container.textContent ?? '').includes('editText'), '编辑分镜独立面板已移除');
+  const tabs = [...container.querySelectorAll('.jx-tabs button')];
+  const timingTab = tabs.find((b) => (b.textContent ?? '') === 'timingNotes') as HTMLButtonElement;
+  assert.equal(timingTab.getAttribute('aria-pressed'), 'true', '分镜稿为默认标签');
+  const direction = container.querySelector('textarea[aria-label="分镜正文"]') as HTMLTextAreaElement;
+  const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!;
+  await act(async () => {
+    setValue.call(direction, '修改后的正文。陆川：这是哪里？');
+  });
+  assert.equal(direction.readOnly, false);
+  assert.equal(direction.disabled, false);
+  assert.equal(props.directionEl.current, direction, '保存读取的正是分镜稿内的编辑框');
+  assert.equal(props.prefixEl.current, container.querySelector('textarea[aria-label="提示词前缀"]'));
+  assert.equal(props.sourceEl.current, container.querySelector('textarea[aria-label="原文"]'));
+
+  const rawTab = tabs.find((b) => (b.textContent ?? '') === 'rawScript') as HTMLButtonElement;
+  await act(async () => {
+    rawTab.click();
+  });
+  assert.ok(container.querySelector('.jx-paper:not([hidden])')?.textContent?.includes('陆川醒来'));
+  await act(async () => {
+    timingTab.click();
+  });
+  assert.equal(direction.value, '修改后的正文。陆川：这是哪里？', '切回分镜稿后未保存的输入仍在');
+
+  await act(async () => {
+    root.render(React.createElement(BoardSection, { ...props, dirty: true }));
+  });
+  await act(async () => {
+    buttonByText(container, 'editSaved').click();
+  });
+  assert.equal(calls.filter((c) => c === 'handleSaveDirection').length, 1);
+  await act(async () => root.unmount());
+});

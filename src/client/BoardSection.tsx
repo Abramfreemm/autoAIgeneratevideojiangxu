@@ -82,8 +82,6 @@ export function BoardSection(props: BoardSectionProps) {
     checked,
     scope,
     setScope,
-    editOpen,
-    setEditOpen,
     issuesOpen,
     setIssuesOpen,
     resetEdit,
@@ -114,6 +112,127 @@ export function BoardSection(props: BoardSectionProps) {
     section
   } = props;
   const perScene = nextShotsPerScene(rows, state.eligible);
+  const legacyEdit =
+    activeShot?.issues.some((i) => i.code === 'EDIT_NEEDS_REVIEW') && view.options.edits?.[activeShot.id];
+  const notesEditor = activeShot
+    ? h(
+        'div',
+        { className: 'jx-note-edit' },
+        legacyEdit &&
+          h(
+            'section',
+            { className: 'jx-note jx-warn' },
+            h('strong', null, '旧手工稿仅供比对，未自动套用。请核对下方新稿、图序、人物和时长。'),
+            h('pre', { className: 'jx-pre' }, legacyEdit.direction),
+            h(
+              'div',
+              { className: 'jx-row' },
+              action(
+                '将旧正文放入编辑框',
+                () => {
+                  if (directionEl.current) {
+                    directionEl.current.value = legacyEdit.direction;
+                    markDirty();
+                  }
+                },
+                historical || dirty
+              ),
+              action(
+                '确认使用下方新稿',
+                () => {
+                  if (window.confirm('确认采纳下方新版正文，并将上一版手工稿保留在历史快照中？'))
+                    runAction(handleSaveDirection());
+                },
+                historical || dirty
+              )
+            )
+          ),
+        h(
+          'div',
+          { className: 'jx-row' },
+          action(t('ai'), () => prepareDraft(false), historical || dirty || !activeShot),
+          action(t('aiAll'), () => prepareDraft(true), historical || dirty || !rows.length),
+          action(t('readSaved'), () => void refresh(), dirty)
+        ),
+        draftText &&
+          h(
+            'details',
+            { open: Boolean(error) },
+            h('summary', null, t('draft')),
+            h('textarea', {
+              className: 'jx-textarea',
+              readOnly: true,
+              value: draftText,
+              rows: 6,
+              'aria-label': t('draft'),
+              onFocus: (e: React.FocusEvent<HTMLTextAreaElement>) => e.target.select()
+            })
+          ),
+        h('label', { className: 'jx-muted' }, '分镜正文（可编辑并保存）'),
+        h('textarea', {
+          ref: directionEl,
+          disabled: busy || historical,
+          onChange: markDirty,
+          'aria-label': '分镜正文',
+          className: 'jx-textarea',
+          rows: 8,
+          defaultValue: activeShot.direction,
+          key: `${resetEdit}-${plan.revision}-${activeShot.id}-direction`
+        }),
+        h(
+          'div',
+          { className: 'jx-row' },
+          h(
+            'button',
+            {
+              className: 'jx-btn jx-btn-primary',
+              disabled: busy || historical || !dirty,
+              onClick: () => runAction(handleSaveDirection()),
+              type: 'button'
+            },
+            t('editSaved')
+          ),
+          dirty &&
+            action(t('discard'), () => {
+              setDirty(false);
+              setError('');
+              setResetEdit((v) => v + 1);
+            }),
+          h(
+            'span',
+            { className: dirty ? 'jx-warn' : 'jx-muted' },
+            dirty ? t('dirty') : '保存后重新核价，生成时会使用修改后的提示词'
+          )
+        ),
+        h(
+          'details',
+          { className: 'jx-advanced' },
+          h('summary', { className: 'jx-muted' }, '原文与提示词前缀（可编辑并保存）'),
+          h('label', { className: 'jx-muted' }, '原文（剧本片段，可编辑）'),
+          h('textarea', {
+            ref: sourceEl,
+            disabled: busy || historical,
+            onChange: markDirty,
+            'aria-label': '原文',
+            className: 'jx-textarea',
+            rows: 5,
+            defaultValue: activeShot.source,
+            key: `${resetEdit}-${plan.revision}-${activeShot.id}-source`
+          }),
+          h('label', { className: 'jx-muted' }, '提示词前缀（模板/参考图/站位，可编辑）'),
+          h('textarea', {
+            ref: prefixEl,
+            disabled: busy || historical,
+            onChange: markDirty,
+            'aria-label': '提示词前缀',
+            className: 'jx-textarea',
+            rows: 10,
+            defaultValue: activeShot.prefix,
+            key: `${resetEdit}-${plan.revision}-${activeShot.id}-prefix`
+          })
+        )
+      )
+    : null;
   return h(
     'section',
     section('board'),
@@ -195,6 +314,7 @@ export function BoardSection(props: BoardSectionProps) {
               shot: activeShot,
               t,
               review,
+              editor: review ? undefined : notesEditor,
               stage: h(
                 'div',
                 { className: 'jx-plot' },
@@ -249,136 +369,6 @@ export function BoardSection(props: BoardSectionProps) {
               ),
               activeShot.issues.map((issue, i) => h('p', { key: i }, issue.message))
             ),
-          h(
-            'details',
-            {
-              className: 'jx-card jx-edit',
-              hidden: review,
-              open: editOpen,
-              onToggle: (e: React.SyntheticEvent<HTMLDetailsElement>) => setEditOpen(e.currentTarget.open)
-            },
-            h(
-              'summary',
-              null,
-              h(Glyph, { name: 'script' }),
-              t('editText'),
-              dirty && h('span', { className: 'jx-warn' }, t('autoSaveOff'))
-            ),
-            activeShot.issues.some((i) => i.code === 'EDIT_NEEDS_REVIEW') &&
-              view.options.edits?.[activeShot.id] &&
-              h(
-                'section',
-                { className: 'jx-note jx-warn' },
-                h('strong', null, '旧手工稿仅供比对，未自动套用。请核对下方新稿、图序、人物和时长。'),
-                h('pre', { className: 'jx-pre' }, view.options.edits[activeShot.id]!.direction),
-                h(
-                  'div',
-                  { className: 'jx-row' },
-                  action(
-                    '将旧正文放入编辑框',
-                    () => {
-                      if (directionEl.current) {
-                        directionEl.current.value = view.options.edits![activeShot.id]!.direction;
-                        markDirty();
-                      }
-                    },
-                    historical || dirty
-                  ),
-                  action(
-                    '确认使用下方新稿',
-                    () => {
-                      if (window.confirm('确认采纳下方新版正文，并将上一版手工稿保留在历史快照中？'))
-                        runAction(handleSaveDirection());
-                    },
-                    historical || dirty
-                  )
-                )
-              ),
-            h(
-              'div',
-              { className: 'jx-row' },
-              action(t('ai'), () => prepareDraft(false), historical || dirty || !activeShot),
-              action(t('aiAll'), () => prepareDraft(true), historical || dirty || !rows.length),
-              action(t('readSaved'), () => void refresh(), dirty)
-            ),
-            draftText &&
-              h(
-                'details',
-                { open: Boolean(error) },
-                h('summary', null, t('draft')),
-                h('textarea', {
-                  className: 'jx-textarea',
-                  readOnly: true,
-                  value: draftText,
-                  rows: 6,
-                  'aria-label': t('draft'),
-                  onFocus: (e: React.FocusEvent<HTMLTextAreaElement>) => e.target.select()
-                })
-              ),
-            h(
-              'details',
-              { className: 'jx-advanced' },
-              h('summary', { className: 'jx-muted' }, '原文与提示词前缀（可编辑并保存）'),
-              h('label', { className: 'jx-muted' }, '原文（剧本片段，可编辑）'),
-              h('textarea', {
-                ref: sourceEl,
-                disabled: busy || historical,
-                onChange: markDirty,
-                'aria-label': '原文',
-                className: 'jx-textarea',
-                rows: 5,
-                defaultValue: activeShot.source,
-                key: `${resetEdit}-${plan.revision}-${activeShot.id}-source`
-              }),
-              h('label', { className: 'jx-muted' }, '提示词前缀（模板/参考图/站位，可编辑）'),
-              h('textarea', {
-                ref: prefixEl,
-                disabled: busy || historical,
-                onChange: markDirty,
-                'aria-label': '提示词前缀',
-                className: 'jx-textarea',
-                rows: 10,
-                defaultValue: activeShot.prefix,
-                key: `${resetEdit}-${plan.revision}-${activeShot.id}-prefix`
-              })
-            ),
-            h('label', { className: 'jx-muted' }, '分镜正文（可编辑）'),
-            h('textarea', {
-              ref: directionEl,
-              disabled: busy || historical,
-              onChange: markDirty,
-              'aria-label': '分镜正文',
-              className: 'jx-textarea',
-              rows: 8,
-              defaultValue: activeShot.direction,
-              key: `${resetEdit}-${plan.revision}-${activeShot.id}-direction`
-            }),
-            h(
-              'div',
-              { className: 'jx-row' },
-              h(
-                'button',
-                {
-                  className: 'jx-btn jx-btn-primary',
-                  disabled: busy || historical || !dirty,
-                  onClick: () => runAction(handleSaveDirection()),
-                  type: 'button'
-                },
-                t('editSaved')
-              ),
-              dirty &&
-                action(t('discard'), () => {
-                  setDirty(false);
-                  setError('');
-                  setResetEdit((v) => v + 1);
-                }),
-              h(
-                'span',
-                { className: dirty ? 'jx-warn' : 'jx-muted' },
-                dirty ? t('dirty') : '保存后重新核价，生成时会使用修改后的提示词'
-              )
-            )
-          ),
           !review &&
             h(
               'div',

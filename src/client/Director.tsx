@@ -654,15 +654,27 @@ export function Notes({
   shot,
   t,
   stage,
-  review
+  review,
+  editor
 }: {
   shot: ShotPlan;
   t: Translate;
   stage: React.ReactNode;
   review: boolean;
+  editor?: React.ReactNode;
 }) {
-  const [tab, setTab] = React.useState<'rawScript' | 'timingNotes' | 'placement'>(review ? 'timingNotes' : 'rawScript');
-  const lines = scriptLines(tab === 'rawScript' ? shot.source : shot.direction);
+  const [tab, setTab] = React.useState<'rawScript' | 'timingNotes' | 'placement'>('timingNotes');
+  const lines = (text: string) =>
+    scriptLines(text).map(({ speaker, text }, i) => {
+      const time = /^(\d+(?:\.\d+)?\s*[-–—~至]\s*\d+(?:\.\d+)?\s*(?:秒|s))\s*/.exec(text);
+      return (
+        <p key={i} data-speech={!!speaker}>
+          {speaker && <b>{speaker}</b>}
+          {time && <time>{time[1]}</time>}
+          {time ? text.slice(time[0].length) : text}
+        </p>
+      );
+    });
   return (
     <aside className="jx-notes">
       <div className="jx-tabs" role="group" aria-label={t('directPanel')}>
@@ -676,18 +688,14 @@ export function Notes({
       {tab === 'placement' ? (
         stage
       ) : (
-        <div className="jx-paper" key={`${shot.id}-${tab}`} tabIndex={0}>
-          {lines.map(({ speaker, text }, i) => {
-            const time = /^(\d+(?:\.\d+)?\s*[-–—~至]\s*\d+(?:\.\d+)?\s*(?:秒|s))\s*/.exec(text);
-            return (
-              <p key={i} data-speech={!!speaker}>
-                {speaker && <b>{speaker}</b>}
-                {time && <time>{time[1]}</time>}
-                {time ? text.slice(time[0].length) : text}
-              </p>
-            );
-          })}
-        </div>
+        <>
+          <div className="jx-paper" hidden={tab !== 'rawScript'} tabIndex={tab === 'rawScript' ? 0 : undefined}>
+            {lines(shot.source)}
+          </div>
+          <div className="jx-paper" hidden={tab !== 'timingNotes'} tabIndex={tab === 'timingNotes' ? 0 : undefined}>
+            {editor ?? lines(shot.direction)}
+          </div>
+        </>
       )}
       <div className="jx-note-foot">
         <span>{t('rawHint')}</span>

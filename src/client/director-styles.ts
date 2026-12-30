@@ -149,6 +149,9 @@ export const DIRECTOR_CSS = `
 .jx-paper p[data-speech=true] {padding:9px 12px;border-radius:0 7px 7px 0;background:color-mix(in srgb,var(--jx-purple) 6%,var(--jx-surface));border-inline-start:3px solid var(--jx-purple);color:var(--jx-ink);}
 .jx-paper b {font-size:12px;display:block;color:var(--jx-purple);font-weight:640;}
 .jx-paper time {padding:3px 6px;margin-inline-end:5px;background:var(--jx-soft);color:var(--jx-accent);font:600 12px var(--jx-mono);border-radius:4px;}
+.jx-note-edit {display:flex;flex-direction:column;gap:8px;}
+.jx-note-edit .jx-textarea {min-height:150px;}
+.jx-note-edit .jx-advanced {display:grid;gap:8px;}
 .jx-note-foot {flex:none;min-height:calc(var(--jx-foot) - 1px);gap:8px;justify-content:space-between;color:var(--jx-low);font-size:12px;padding:4px 12px;border-top:1px solid var(--jx-rule);}
 .jx-note-foot strong {font:600 12px var(--jx-mono);}
 .jx-plate {padding:9px 2px 0;}

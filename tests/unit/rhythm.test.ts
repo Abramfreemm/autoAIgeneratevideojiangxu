@@ -43,7 +43,7 @@ test('节奏规则：海外与旧模板基线按 12 字/秒 + 0.25 秒停顿估�
   assert.ok(estimateLineSeconds('△ ' + '字'.repeat(120)) > 10);
 });
 
-test('国内仿真人 v4：按 10 字/秒目标给中文对白留时间，海外与 v3 模板保持 12 字/秒', async () => {
+test('国内仿真人 v5：仍按 10 字/秒目标给中文对白留时间，海外与 v3 模板保持 12 字/秒', async () => {
   const registry = await PromptTemplateRegistry.loadDefault();
   const cn = registry.get('realistic-cn-vertical');
   const overseas = registry.get('realistic-overseas-vertical');
@@ -163,26 +163,27 @@ test('节奏规则：段内小镜头景别不三连相同，运镜仅限固定/�
   });
 });
 
-test('节奏规则：海外模板保留旧基线，国内模板 v4 明确 8–13 字/秒与自然停顿', async () => {
+test('提示词前缀：海外模板保留旧基线，国内模板 v5 使用红果女频短剧分镜前缀', async () => {
   const registry = await PromptTemplateRegistry.loadDefault();
   const overseas = registry.get('realistic-overseas-vertical');
   const cn = registry.get('realistic-cn-vertical');
   for (const line of RHYTHM_PROMPT_RULES.split('\n')) {
     assert.ok(overseas.body.includes(line), `${overseas.id} missing legacy rhythm rule: ${line}`);
   }
-  assert.ok(cn.body.includes('每秒 8–13 个汉字，常态约 10 个字/秒'));
-  assert.ok(cn.body.includes('13 字/秒是上限，不是目标'));
-  assert.ok(cn.body.includes('按标点和语义自然换气、停顿'));
-  assert.ok(cn.body.includes('不要为了赶切点加快语速或吞字'));
-  assert.ok(!cn.body.includes('目标时长（秒）≈ 总字数 ÷ 12'));
-  for (const template of [cn, overseas]) {
-    assert.ok(template.body.includes('单镜时长：1.5–5 秒'));
-    assert.ok(template.body.includes('以下“单镜”指本段生成视频内部的小镜头'));
-    assert.ok(!template.body.includes('单镜头最长不超过3秒'));
-  }
+  assert.equal(cn.version, CN_TEMPLATE_VERSION);
+  assert.equal(CN_TEMPLATE_VERSION, 5);
+  assert.ok(cn.body.startsWith('红果女频短剧分镜，9:16竖屏。'));
+  assert.ok(cn.body.includes('单镜头最长不超过3秒'));
+  assert.ok(cn.body.includes('反应戏保留反应前微暂停，不因时长截断情绪节奏'));
+  assert.ok(cn.body.includes('允许停顿吞字与尾音变化'));
+  assert.ok(!cn.body.includes('节奏硬性规则'));
+  assert.ok(!cn.body.includes('单镜时长：1.5–5 秒'));
+  assert.ok(!cn.body.includes('本镜节奏'));
+  assert.ok(overseas.body.includes('单镜时长：1.5–5 秒'));
+  assert.ok(overseas.body.includes('以下“单镜”指本段生成视频内部的小镜头'));
   const fallback = new PromptTemplateRegistry().get('realistic-cn-vertical');
   assert.equal(fallback.version, CN_TEMPLATE_VERSION);
-  assert.ok(fallback.body.includes('每秒 8–13 个汉字，常态约 10 个字/秒'));
+  assert.equal(fallback.body, cn.body, 'fallback body must match the shipped JSON template');
 });
 
 test('节奏规则：镜头提示词写明整段时长对应的原文、字数与镜内小镜头节奏', async () => {
@@ -208,7 +209,7 @@ test('节奏规则：镜头提示词写明整段时长对应的原文、字数�
   assert.equal(out.direction, '甲：我们走吧。');
 });
 
-test('国内 v4 生成提示词同时提供 8–13 字/秒上限、约 10 字/秒目标并禁止吞字提速', async () => {
+test('国内 v5 生成前缀只使用红果女频正文，不再追加旧节奏行，并保留参考图与站位', async () => {
   const template = (await PromptTemplateRegistry.loadDefault()).get('realistic-cn-vertical');
   const line = '甲：' + '字'.repeat(292);
   const pace = templatePace(template);
@@ -219,16 +220,32 @@ test('国内 v4 生成提示词同时提供 8–13 字/秒上限、约 10 字/�
     modelCode: 'happywan-mv',
     heading: '1-1 客厅 内 夜',
     duration,
-    references: [],
-    positions: {},
+    references: [
+      {
+        slotKey: '人物·甲',
+        kind: 'character',
+        name: '甲',
+        label: '甲',
+        source: 'cloud',
+        refKey: 'c1',
+        confidence: 'exact',
+        choices: [],
+        locked: false
+      }
+    ],
+    positions: { 甲: { x: 0, y: 0, z: 0, angle: 90, pose: '站' } },
     voiceOnly: [],
     source: line,
     beats: [{ line: 1, startSec: 0, endSec: 29.5, cue: '近景，固定镜头', text: line }],
     hasPreviousInScene: false
   });
   assert.equal(duration, 30);
-  assert.ok(out.prefix.includes('本镜节奏：整段 30 秒对应原文约 292 字（8–13 字/秒，常态约 10 字/秒）'));
-  assert.ok(out.prefix.includes('13 字/秒是上限不是目标'));
-  assert.ok(out.prefix.includes('不要为赶切点提速或吞字'));
-  assert.ok(out.prefix.includes('自然换气停顿'));
+  assert.ok(out.prefix.startsWith(template.body));
+  assert.ok(out.prefix.includes('单镜头最长不超过3秒'));
+  assert.ok(out.prefix.includes('图一为甲人物形象参考。'));
+  assert.ok(out.prefix.includes('开场站位（米，右为正X，纵深为正Y）：甲（0，0）站。'));
+  assert.ok(!out.prefix.includes('本镜节奏'));
+  assert.ok(!out.prefix.includes('节奏硬性规则'));
+  assert.ok(!out.prompt.includes('本镜节奏'));
+  assert.ok(out.prompt.endsWith(out.direction));
 });
