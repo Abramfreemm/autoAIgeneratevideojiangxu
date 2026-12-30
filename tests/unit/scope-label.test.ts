@@ -200,6 +200,14 @@ test('来源副本判断：同图可合并，不同妆造与场次外不外推',
   assert.equal(isSamePictureCopy(sceneCloud, sceneLocal, '4-2'), true);
 });
 
+test('※ 全剧标记：不写场次前缀也保留主名，并按普通候选覆盖任意场次', () => {
+  const wildcard = image('※ 甲 · 白衣', 'character', 'wild');
+  assert.deepEqual([wildcard.baseName, wildcard.state], ['甲', '白衣']);
+  assert.equal(actor('甲', [wildcard], '99-9').issue?.code, undefined);
+  const scene = image('※ 客厅 · 破败雪日', 'scene', 'scene-wild');
+  assert.deepEqual([scene.baseName, scene.state], ['客厅', '破败雪日']);
+});
+
 test('限定图不进入通用人物记忆，范围外不能经旧记忆、手动历史或模糊匹配复活', () => {
   const scoped = image('2-2村民甲 · 粗布短打');
   const characterMemory = new Map<string, CatalogAsset>();

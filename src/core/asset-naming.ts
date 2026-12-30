@@ -4,7 +4,13 @@ import type { AssetKind, CatalogAsset } from '../shared/types.ts';
 import { sha256Hex } from '../shared/crypto.ts';
 import { extractScriptLinesFromBuffer, runBlockingPreplan } from '../blocking/index.ts';
 import { parseAssetLabel, scanLocalAssets } from './asset-matcher.ts';
-import { normalizeEntityKey, normalizePlaceKey, parseAssetScope, timeEvidence } from './scope-label.ts';
+import {
+  ALL_SCENES_MARK,
+  normalizeEntityKey,
+  normalizePlaceKey,
+  parseAssetScope,
+  timeEvidence
+} from './scope-label.ts';
 
 export interface NamingScene {
   id: string;
@@ -292,7 +298,23 @@ export async function buildAssetNamingPlan(workspaceRoot: string, scriptName: st
     }
     const parts = [sanitizePart(main), ...state.map(sanitizePart)].filter(Boolean);
     const flash = scope?.flashIndex !== undefined ? `（闪回${scope.flashIndex}）` : '';
-    const stem = `${prefix}${flash} ${parts[0]}${parts.length > 1 ? ` · ${parts.slice(1).join(' · ')}` : ''}`.trim();
+    let stem = `${prefix}${flash} ${parts[0]}${parts.length > 1 ? ` · ${parts.slice(1).join(' · ')}` : ''}`.trim();
+    let usedAllScenesMark = false;
+    if (Array.from(stem).length > 32 && scope?.flashIndex === undefined) {
+      // "※" means "let the script decide every applicable scene". It is much
+      // shorter than a long scene list and never drops a scene.
+      let shortParts = parts;
+      const shortStem = () =>
+        `${ALL_SCENES_MARK} ${shortParts[0]}${
+          shortParts.length > 1 ? ` · ${shortParts.slice(1).join(' · ')}` : ''
+        }`.trim();
+      while (shortParts.length > 1 && Array.from(shortStem()).length > 32) shortParts = shortParts.slice(0, -1);
+      if (Array.from(shortStem()).length <= 32) {
+        stem = shortStem();
+        usedAllScenesMark = true;
+        warningsForItem.push('名称超过 32 字符，已用 ※ 表示由剧本自动匹配全部场次（不遗漏场次）');
+      }
+    }
     const extension = extname(localPath);
     const directory = dirname(localPath).replaceAll('\\', '/');
     const fileName = `${stem}${extension}`;
@@ -309,7 +331,7 @@ export async function buildAssetNamingPlan(workspaceRoot: string, scriptName: st
         oldName: asset.label,
         newName: asset.label,
         scenes: sceneIds,
-        sceneLabel: prefix,
+        sceneLabel: usedAllScenesMark ? ALL_SCENES_MARK : prefix,
         sha256: asset.digest ?? '',
         status: 'skipped',
         warnings: warningsForItem
@@ -325,7 +347,7 @@ export async function buildAssetNamingPlan(workspaceRoot: string, scriptName: st
         oldName: asset.label,
         newName: asset.label,
         scenes: sceneIds,
-        sceneLabel: prefix,
+        sceneLabel: usedAllScenesMark ? ALL_SCENES_MARK : prefix,
         sha256: asset.digest ?? '',
         status: 'skipped',
         warnings: warningsForItem
@@ -340,7 +362,7 @@ export async function buildAssetNamingPlan(workspaceRoot: string, scriptName: st
       oldName: asset.label,
       newName: stem,
       scenes: sceneIds,
-      sceneLabel: prefix,
+      sceneLabel: usedAllScenesMark ? ALL_SCENES_MARK : prefix,
       sha256: asset.digest ?? '',
       status,
       warnings: warningsForItem

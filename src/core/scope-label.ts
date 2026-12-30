@@ -18,14 +18,25 @@ const SCENE_TIME = new RegExp(
   `(?:${SEP}+(?:[内外]${SEP}*)?(${TIME})(?:${SEP}*[内外])?|(${TIME})${SEP}*[内外]|${SEP}+[内外])$`
 );
 const TIME_ONLY = new RegExp(`^(?:${TIME})$`);
+/** A short prefix meaning "let the script decide every applicable scene". */
+export const ALL_SCENES_MARK = '※';
+const ALL_SCENES_PREFIX = /^※\s*/;
+
+export function stripAllScenesMark(raw: string): string {
+  return raw.normalize('NFKC').replace(ALL_SCENES_PREFIX, '').trim();
+}
 
 function prefixOf(raw: string) {
   const label = raw
     .normalize('NFKC')
     .trim()
     .replace(EXT, '')
+    .replace(ALL_SCENES_PREFIX, '')
     .replace(CATEGORY, '')
     .replace(/\s*([!,、-])\s*/g, '$1');
+  // ※ deliberately has no numeric scope: matching falls back to the
+  // script-derived ordinary candidates instead of a truncated scene list.
+  if (ALL_SCENES_PREFIX.test(raw.normalize('NFKC').trim())) return;
   const prefix = PREFIX.exec(label);
   // A number by itself may be part of an ordinary name (09号队员, 301室).
   if (!prefix || !/[-!,、]/.test(prefix[1]!)) return;
@@ -105,7 +116,7 @@ function parseBody(body: string, kind?: AssetKind): ParsedAssetLabel {
 
 export function parseAssetLabel(raw: string, kind?: AssetKind): ParsedAssetLabel {
   const prefix = kind === 'reference' ? undefined : prefixOf(raw);
-  return parseBody(prefix?.body ?? raw.trim().replace(EXT, '').trim(), kind);
+  return parseBody(prefix?.body ?? stripAllScenesMark(raw).replace(EXT, '').trim(), kind);
 }
 
 export function normalizeEntityKey(raw: string): string {
@@ -121,7 +132,12 @@ export function normalizeEntityKey(raw: string): string {
  * Distinct scopes/looks keep a different label and stay separate candidates.
  */
 export function assetLabelIdentity(label: string): string {
-  return label.normalize('NFKC').replace(EXT, '').replace(/闪切/g, '闪回').replace(/\s+/g, '').toLowerCase();
+  return stripAllScenesMark(label)
+    .normalize('NFKC')
+    .replace(EXT, '')
+    .replace(/闪切/g, '闪回')
+    .replace(/\s+/g, '')
+    .toLowerCase();
 }
 
 /** Whether a scoped asset label covers a concrete scene id; undefined means unscoped. */
