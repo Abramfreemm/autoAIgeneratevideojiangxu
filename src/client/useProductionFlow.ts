@@ -2,7 +2,15 @@ import * as React from 'react';
 import type { BatchQuote, ProjectPlan, ShotPlan, StudioViewSnapshot, VideoJobRecord } from '../shared/types.ts';
 import type { DownloadReport } from '../lingju/downloads.ts';
 import type { Page } from './Director.tsx';
-import { pendingJob, POLL_INTERVAL_MS, productionState, selectionFor } from './production.ts';
+import {
+  TAIL_RETRY_LIMIT,
+  isAutoRetryableRateLimit,
+  pendingJob,
+  POLL_INTERVAL_MS,
+  productionState,
+  selectionFor,
+  tailRetryDelayMs
+} from './production.ts';
 import type { Translate } from './translations.ts';
 import type { JobReport } from './VideoJobs.tsx';
 import { pageAfterQuote, pageAfterSubmit } from './studio-machine.ts';
@@ -34,10 +42,11 @@ interface AutoRun {
   submitted: number;
   failed: number;
   retries: Map<string, { count: number; nextAt: number }>;
+  tailRetries: Map<string, { count: number; nextAt: number }>;
   fatalErrors: string[];
 }
 
-const isRateLimitMessage = (message: string) => /频繁|稍后重试|429|too many|rate.?limit/i.test(message);
+const isRateLimitMessage = (message: string) => /频繁|429|too many|rate.?limit|限流/i.test(message);
 type Invoke = (action: string, args?: Record<string, unknown>) => Promise<unknown>;
 type PollResult = { jobs: VideoJobRecord[]; errors: string[] };
 
@@ -584,37 +593,68 @@ export function useProductionFlow({
           )
       );
       if (needTail.length) {
-        publishAuto(run, 'extracting', `正在通过灵矩 CDN 自动提取并上传 ${needTail.length} 个续接尾帧…`);
-        try {
-          const res = (await invokeAuto('sync_report', {
-            downloadVideos: true,
-            projectId,
-            outputDir: latest.current.outputDirInput.trim() || undefined
-          })) as { extractedTails: Array<{ uploadedUrl?: string; nextShotId?: string }>; errors: string[] };
-          snapshot = (await refresh()) ?? snapshot;
-          const uploadedTails = res.extractedTails.filter((r) => r.uploadedUrl).length;
-          const unlockedShots = res.extractedTails.filter((r) => r.nextShotId).length;
-          await logAuto(
-            'tail_extracted',
-            `自动提取尾帧 ${res.extractedTails.length} 个，已上传 ${uploadedTails}，新解锁 ${unlockedShots} 段`,
-            {
-              spent: run.spent,
-              ...(res.errors.length ? { error: res.errors.join('；') } : {})
-            }
-          );
-          setJobReport({
-            summary: `全自动制作：提取 ${res.extractedTails.length} · 已上传 ${uploadedTails} · 新解锁 ${unlockedShots}`,
-            errors: res.errors
-          });
-        } catch (err) {
-          await finish(
-            'paused',
-            `自动提取尾帧失败：${err instanceof Error ? err.message : String(err)}`,
-            err instanceof Error ? err.message : String(err)
-          );
-          return;
+        const retryOf = (job: VideoJobRecord) => run.tailRetries.get(job.requestId);
+        for (const job of needTail) {
+          if ((retryOf(job)?.count ?? 0) >= TAIL_RETRY_LIMIT) {
+            const message = `${job.shotId} 自动提取尾帧连续失败，已停止自动续接该段`;
+            if (!run.fatalErrors.includes(message)) run.fatalErrors.push(message);
+          }
         }
-        continue;
+        const pendingTail = needTail.filter((job) => (retryOf(job)?.count ?? 0) < TAIL_RETRY_LIMIT);
+        const dueTail = pendingTail.filter((job) => (retryOf(job)?.nextAt ?? 0) <= Date.now());
+        if (dueTail.length) {
+          publishAuto(run, 'extracting', `正在通过灵矩 CDN 自动提取并上传 ${dueTail.length} 个续接尾帧…`);
+          try {
+            const res = (await invokeAuto('sync_report', {
+              downloadVideos: true,
+              projectId,
+              outputDir: latest.current.outputDirInput.trim() || undefined
+            })) as { extractedTails: Array<{ uploadedUrl?: string; nextShotId?: string }>; errors: string[] };
+            snapshot = (await refresh()) ?? snapshot;
+            const stillWaiting = (job: VideoJobRecord) =>
+              (snapshot?.plan?.shots ?? []).some(
+                (shot) =>
+                  shot.previousShotId === job.shotId &&
+                  shot.previousLineage === job.lineage &&
+                  shot.issues.some((issue) => issue.code === 'WAITING_TAIL_FRAME')
+              );
+            for (const job of dueTail) {
+              if (stillWaiting(job)) {
+                const count = (retryOf(job)?.count ?? 0) + 1;
+                run.tailRetries.set(job.requestId, { count, nextAt: Date.now() + tailRetryDelayMs(count) });
+              } else {
+                run.tailRetries.delete(job.requestId);
+              }
+            }
+            const uploadedTails = res.extractedTails.filter((r) => r.uploadedUrl).length;
+            const unlockedShots = res.extractedTails.filter((r) => r.nextShotId).length;
+            await logAuto(
+              'tail_extracted',
+              `自动提取尾帧 ${res.extractedTails.length} 个，已上传 ${uploadedTails}，新解锁 ${unlockedShots} 段`,
+              {
+                spent: run.spent,
+                ...(res.errors.length ? { error: res.errors.join('；') } : {})
+              }
+            );
+            setJobReport({
+              summary: `全自动制作：提取 ${res.extractedTails.length} · 已上传 ${uploadedTails} · 新解锁 ${unlockedShots}`,
+              errors: res.errors
+            });
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            for (const job of dueTail) {
+              const count = (retryOf(job)?.count ?? 0) + 1;
+              run.tailRetries.set(job.requestId, { count, nextAt: Date.now() + tailRetryDelayMs(count) });
+            }
+            await logAuto('tail_extract_error', `自动提取尾帧失败：${message}，稍后自动重试`, {
+              shotIds: dueTail.map((job) => job.shotId),
+              error: message,
+              spent: run.spent
+            });
+            setJobReport({ summary: '全自动制作：自动提取尾帧失败，稍后自动重试…', errors: [message] });
+          }
+          continue;
+        }
       }
 
       const prod = productionState(plan.shots, jobs);
@@ -660,7 +700,9 @@ export function useProductionFlow({
           .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0));
         const last = related[0];
         if (last && (last.status === 'rejected' || last.status === 'failed')) {
-          if (isRateLimitMessage(last.error ?? '')) {
+          // A platform task failure already ran (and may have spent points).
+          // Only a submission-side rate-limit rejection is safe to retry automatically.
+          if (isAutoRetryableRateLimit(last)) {
             const retry = run.retries.get(shot.id) ?? { count: 0, nextAt: 0 };
             if (retry.count >= 6) {
               if (!run.fatalErrors.includes(`${shot.id}：请求频繁重试已达上限`))
@@ -674,8 +716,11 @@ export function useProductionFlow({
             if (prod.eligible.has(shot.id)) candidates.push(shot.id);
             continue;
           }
-          if (!run.fatalErrors.includes(`${shot.id}：${last.error ?? '平台任务失败'}`))
-            run.fatalErrors.push(`${shot.id}：${last.error ?? '平台任务失败'}`);
+          const reason =
+            last.status === 'failed'
+              ? `${shot.id}：平台任务执行失败：${last.error ?? '未返回具体原因'}`
+              : `${shot.id}：${last.error ?? '平台任务失败'}`;
+          if (!run.fatalErrors.includes(reason)) run.fatalErrors.push(reason);
           continue;
         }
         if (!prod.eligible.has(shot.id)) continue;
@@ -691,6 +736,20 @@ export function useProductionFlow({
             'waiting',
             `平台请求频繁，${Math.ceil(wait / 1000)} 秒后自动重试（已提交 ${run.submitted} 段 · ${run.spent} 积分）`
           );
+          await pauseAutoSleep(wait, run);
+          snapshot = (await refresh()) ?? snapshot;
+          continue;
+        }
+        const tailWait = needTail
+          .map((job) => run.tailRetries.get(job.requestId))
+          .filter(
+            (retry): retry is { count: number; nextAt: number } => retry !== undefined && retry.count < TAIL_RETRY_LIMIT
+          )
+          .map((retry) => retry.nextAt - Date.now())
+          .filter((ms) => ms >= 0);
+        if (tailWait.length) {
+          const wait = Math.min(30_000, Math.max(2_000, Math.min(...tailWait)));
+          publishAuto(run, 'waiting', `尾帧提取失败，${Math.ceil(wait / 1000)} 秒后自动重试…`);
           await pauseAutoSleep(wait, run);
           snapshot = (await refresh()) ?? snapshot;
           continue;
@@ -859,6 +918,7 @@ export function useProductionFlow({
         submitted: 0,
         failed: 0,
         retries: new Map(),
+        tailRetries: new Map(),
         fatalErrors: []
       };
       autoRef.current = run;

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { productionState, selectionFor, editedDirection, directionDraft } from '../../src/client/production.ts';
+import {
+  productionState,
+  selectionFor,
+  editedDirection,
+  directionDraft,
+  isAutoRetryableRateLimit,
+  tailRetryDelayMs
+} from '../../src/client/production.ts';
 import { applyDirectionEdits } from '../../src/core/direction-edits.ts';
 import type { PlanOptions, ProjectPlan, ShotPlan, VideoJobRecord } from '../../src/shared/types.ts';
 
@@ -20,6 +27,16 @@ const shot = (id: string, opts: Partial<ShotPlan> = {}) =>
   }) as ShotPlan;
 const receipt = (id: string, status: VideoJobRecord['status'], lineage = `L${id}`) =>
   ({ shotId: id, episode: 1, segmentNo: Number(id), status, lineage }) as VideoJobRecord;
+
+test('只有提交阶段被限流才允许自动重提；任务执行失败不会自动再生成', () => {
+  assert.equal(isAutoRetryableRateLimit({ status: 'rejected', error: '请求频繁,请稍后重试' }), true);
+  assert.equal(isAutoRetryableRateLimit({ status: 'rejected', error: '内容违规' }), false);
+  assert.equal(isAutoRetryableRateLimit({ status: 'failed', error: '视频生成失败，请稍后重试' }), false);
+  assert.equal(isAutoRetryableRateLimit({ status: 'failed', error: '请求频繁,请稍后重试' }), false);
+  assert.equal(tailRetryDelayMs(1), 5_000);
+  assert.equal(tailRetryDelayMs(2), 10_000);
+  assert.equal(tailRetryDelayMs(6), 60_000);
+});
 const opts = { mode: 'workbench' } as PlanOptions;
 const plan = (shots: ShotPlan[]) =>
   ({ mode: 'workbench', shots, workspaceRoot: 'D:\\制作 空间', scriptName: '短剧.txt', revision: 'r1' }) as ProjectPlan;

@@ -2,6 +2,17 @@ import type { ProjectPlan, ShotPlan, VideoJobRecord } from '../shared/types.ts';
 
 export const POLL_INTERVAL_MS = 18_000;
 export const pendingJob = (job: VideoJobRecord) => job.status === 'pending' || job.status === 'processing';
+export const TAIL_RETRY_LIMIT = 3;
+
+/** Only a rate-limited submission rejection may be retried automatically. */
+export function isAutoRetryableRateLimit(job: Pick<VideoJobRecord, 'status' | 'error'>): boolean {
+  return job.status === 'rejected' && /频繁|429|too many|rate.?limit|限流/i.test(job.error ?? '');
+}
+
+/** Exponential backoff for automatic tail-frame extraction retries. */
+export function tailRetryDelayMs(count: number): number {
+  return Math.min(60_000, 5_000 * 2 ** Math.min(4, Math.max(0, count - 1)));
+}
 
 /** A receipt describes one version, not every future use of the same episode/scene number. */
 export function productionState(rows: ShotPlan[], jobs: VideoJobRecord[]) {
