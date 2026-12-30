@@ -8,6 +8,7 @@ import { usePanelState } from './usePanelState.ts';
 import { usePlanForm } from './usePlanForm.ts';
 import { useWorkspaceSession } from './useWorkspaceSession.ts';
 import { useAssetUploads } from './useAssetUploads.ts';
+import { useAssetNaming } from './useAssetNaming.ts';
 import { useProductionFlow } from './useProductionFlow.ts';
 import { useImagePreview } from './useImagePreview.ts';
 import { useProjectBinding } from './useProjectBinding.ts';
@@ -158,6 +159,18 @@ export function useStudioPanelModel(input: StudioPanelModelInput) {
   });
   assetResetRef.current = assetUploads.reset;
   const { setAssetReport } = assetUploads;
+  const assetNaming = useAssetNaming({
+    invoke,
+    view,
+    script,
+    historical,
+    setError,
+    setMessage,
+    onApplied: async () => {
+      await refresh();
+      if (view?.plan) setMessage((old) => `${old} · 资产已改名并上传；请重新生成分镜与站位以使用新资产名称。`);
+    }
+  });
 
   const rows = plan?.shots ?? [];
   const activeShot: ShotPlan | undefined = rows[Math.min(activeIdx, Math.max(0, rows.length - 1))];
@@ -369,6 +382,7 @@ export function useStudioPanelModel(input: StudioPanelModelInput) {
     form: planForm,
     production,
     assets: assetUploads,
+    naming: assetNaming,
     planEditing,
     imagePreview,
     projectBinding,

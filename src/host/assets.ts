@@ -1,14 +1,16 @@
 // Cloud asset inspection, previews and uploads.
 import { StudioCore } from './core.ts';
-import { readFile, writeFile, mkdtemp, rm, stat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises';
 import { detectMediaFormat } from '../shared/media-domains.ts';
 
 import { scanLocalAssets } from '../core/asset-matcher.ts';
+import { applyAssetNamingPlan, buildAssetNamingPlan } from '../core/asset-naming.ts';
 
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 
 import type { AssetKind, CatalogAsset } from '../shared/types.ts';
+import { ASSET_KIND_FOLDER_ALIASES } from '../shared/asset-kinds.ts';
 import { assertCondition } from '../shared/errors.ts';
 import { sha256Hex } from '../shared/crypto.ts';
 
@@ -16,7 +18,7 @@ import { LingjuUploader } from '../lingju/uploader.ts';
 
 import { scanDigest, scanAssetFolder, uploadAssetFolderToLingju, uploadSingleAssetToLingju } from '../lingju/assets.ts';
 
-import { assertPathInsideWorkspace } from '../core/planner.ts';
+import { assertPathInsideWorkspace, listWorkspaceScripts } from '../core/planner.ts';
 
 export class AssetService {
   private readonly core: StudioCore;
@@ -102,6 +104,140 @@ export class AssetService {
     assertCondition(media.category === 'image', 'INVALID_INPUT', '文件不是可预览的图片');
     assertCondition(!ref.digest || sha256Hex(bytes) === ref.digest, 'REVISION_CONFLICT', '图片已更改，请重新编排');
     return { dataUri: `data:${media.mime};base64,${bytes.toString('base64')}` };
+  }
+
+  async previewAssetNaming(
+    sessionId: string,
+    args: { script?: string; workspaceDir?: string }
+  ): Promise<import('../core/asset-naming.ts').AssetNamingReport> {
+    const workspaceRoot = await this.core.resolveWorkspaceRoot(sessionId, args.workspaceDir);
+    const scripts = await listWorkspaceScripts(workspaceRoot);
+    const script = args.script?.trim() || scripts[0];
+    assertCondition(
+      Boolean(script && scripts.includes(script)),
+      'INVALID_INPUT',
+      '请先在「工程与编排」选择工程根目录中的 TXT / DOCX 剧本'
+    );
+    return buildAssetNamingPlan(workspaceRoot, script!);
+  }
+
+  async renameAndUploadAssets(
+    sessionId: string,
+    args: { script: string; digest: string; projectId?: number; workspaceDir?: string }
+  ): Promise<{
+    report: import('../core/asset-naming.ts').AssetNamingReport;
+    renamed: number;
+    logPath: string;
+    uploads: Array<{ folder: string; total: number; uploaded: number; skipped: number; failed: number }>;
+    warnings: string[];
+    uploaded: number;
+    skipped: number;
+    failed: number;
+  }> {
+    const workspaceRoot = await this.core.resolveWorkspaceRoot(sessionId, args.workspaceDir);
+    const scripts = await listWorkspaceScripts(workspaceRoot);
+    assertCondition(scripts.includes(args.script), 'INVALID_INPUT', '剧本不在当前工程根目录，请重新选择');
+    const report = await buildAssetNamingPlan(workspaceRoot, args.script);
+    assertCondition(report.digest === args.digest, 'REVISION_CONFLICT', '命名方案已变化，请重新扫描预览后再执行');
+
+    const repo = await this.core.repositoryFor(workspaceRoot);
+    const stored = await this.core.ownedState(repo, workspaceRoot);
+    const { client, connection } = await this.core.buildClient({ requireAuth: true });
+    assertCondition(
+      client && connection.status === 'connected',
+      'LOGIN_REQUIRED',
+      connection.message || '请先登录灵矩账号'
+    );
+    const projectId = args.projectId ?? stored.selectedProject?.id ?? stored.plan?.selectedProject?.id;
+    assertCondition(
+      Boolean(projectId && Number.isSafeInteger(projectId) && projectId > 0),
+      'INVALID_INPUT',
+      '请先在「工程与编排」选择目标灵矩项目，再执行命名并上传'
+    );
+    const boundProject = stored.selectedProject?.id ?? stored.plan?.selectedProject?.id;
+    assertCondition(!boundProject || boundProject === projectId, 'SCOPE_CHANGED', '目标与当前绑定项目不同，已停止操作');
+    if (stored.plan?.selectedProject) {
+      assertCondition(
+        this.core.ownerScopeFor(connection, projectId!) === stored.plan.ownerScope,
+        'SCOPE_CHANGED',
+        '账号或项目已切换，已停止操作'
+      );
+      assertCondition(
+        !(await this.core.pendingRestore(workspaceRoot, stored.plan, stored.options, connection)),
+        'REVISION_CONFLICT',
+        '请先刷新并复核迁移图库'
+      );
+    }
+
+    this.core.say(workspaceRoot, '正在按剧本场次重命名本地资产');
+    const applied = await applyAssetNamingPlan(workspaceRoot, report, rename);
+    const logDir = join(workspaceRoot, '匠序', '资产命名');
+    await mkdir(logDir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const logRel = `匠序/资产命名/${stamp}-资产命名对照.csv`;
+    const csvEscape = (value: string) => `"${value.replaceAll('"', '""')}"`;
+    const csv = [
+      ['原相对路径', '新相对路径', '类别', '完整场次', 'SHA256'].join(','),
+      ...applied.mapping.map((item) =>
+        [
+          csvEscape(item.relativePath),
+          csvEscape(item.newRelativePath),
+          csvEscape(item.kind),
+          csvEscape(item.scenes.join(' ')),
+          csvEscape(item.sha256)
+        ].join(',')
+      )
+    ].join('\n');
+    await writeFile(join(workspaceRoot, logRel), `${csv}\n`, 'utf8');
+
+    const knownFolders = new Set(
+      [...Object.values(ASSET_KIND_FOLDER_ALIASES).flat(), '资产'].map((name) => name.toLowerCase())
+    );
+    const folders = [
+      ...new Set(
+        report.items
+          .map((item) => item.newRelativePath.split('/')[0] ?? '')
+          .filter((folder) => folder && knownFolders.has(folder.toLowerCase()))
+      )
+    ];
+    const uploader = new LingjuUploader(client!, this.core.fetchImpl, this.core.cfg.extraMediaHosts ?? []);
+    const uploads: Array<{ folder: string; total: number; uploaded: number; skipped: number; failed: number }> = [];
+    const warnings = [...report.warnings];
+    for (const folder of folders) {
+      const folderPath = join(workspaceRoot, folder);
+      const folderInfo = await stat(folderPath).catch(() => undefined);
+      if (!folderInfo?.isDirectory()) continue;
+      this.core.say(workspaceRoot, `正在上传资产文件夹：${folder}`);
+      const result = await uploadAssetFolderToLingju({
+        client: client!,
+        uploader,
+        projectId: projectId!,
+        folderPath,
+        defaultKind: 'reference',
+        skipExisting: true,
+        dryRun: false,
+        verifyListed: true,
+        onProgress: (message) => this.core.say(workspaceRoot, message)
+      });
+      warnings.push(...result.warnings);
+      uploads.push({
+        folder,
+        total: result.total,
+        uploaded: result.uploaded,
+        skipped: result.skipped,
+        failed: result.failed
+      });
+    }
+    return {
+      report,
+      renamed: applied.renamed,
+      logPath: logRel,
+      uploads,
+      warnings: [...new Set(warnings)],
+      uploaded: uploads.reduce((sum, item) => sum + item.uploaded, 0),
+      skipped: uploads.reduce((sum, item) => sum + item.skipped, 0),
+      failed: uploads.reduce((sum, item) => sum + item.failed, 0)
+    };
   }
 
   async uploadAssetFolder(

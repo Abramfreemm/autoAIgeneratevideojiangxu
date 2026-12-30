@@ -6,6 +6,8 @@ import { Glyph, ProjectShelf, type Page } from './Director.tsx';
 import { PlanCompare } from './PlanCompare.tsx';
 import type { Translate } from './translations.ts';
 import { templatePace, templateSegmentCap } from '../core/rhythm.ts';
+import type { AssetNamingReport } from '../core/asset-naming.ts';
+import type { RenameUploadResult } from './useAssetNaming.ts';
 
 export interface PlanProposal {
   before: string;
@@ -40,6 +42,12 @@ export interface SetupSectionProps {
   outputDirInput: string;
   snippetStrategy: 'episode' | 'dedicated';
   currentTemplate: StudioViewSnapshot['templates'][number] | undefined;
+  naming: {
+    namingReport: AssetNamingReport | null;
+    namingResult: RenameUploadResult | null;
+    previewAssetNaming: () => Promise<void>;
+    applyAssetNaming: () => Promise<void>;
+  };
   proposed: PlanProposal | undefined;
   section: (page: Page) => { className: string; hidden: boolean; 'aria-label': string };
   action: (text: string, fn: () => void, disabled?: boolean) => React.ReactElement;
@@ -88,6 +96,7 @@ export function SetupSection(props: SetupSectionProps) {
     configChanged,
     connected,
     currentTemplate,
+    naming,
     dirty,
     episodeInput,
     folderInput,
@@ -133,6 +142,7 @@ export function SetupSection(props: SetupSectionProps) {
     setSnippetStrategy,
     setTemplateId
   } = props;
+  const { namingReport, namingResult, previewAssetNaming, applyAssetNaming } = naming;
   const pace = templatePace(currentTemplate);
   const segmentCap = templateSegmentCap(currentTemplate);
   const [projectPage, setProjectPage] = React.useState(0);
@@ -655,6 +665,117 @@ export function SetupSection(props: SetupSectionProps) {
             )
           )
         )
+      ),
+      h(
+        'div',
+        { className: 'jx-naming-block' },
+        h('div', { className: 'jx-block-title' }, '资产命名整理与上传'),
+        h(
+          'div',
+          { className: 'jx-muted' },
+          '按剧本场次规范 角色图 / 场景图 / 物品图 的文件名，再上传到当前灵矩项目。先扫描预览，确认后才改磁盘文件；原名与新名会写入「匠序/资产命名」对照 CSV，可人工恢复。'
+        ),
+        h(
+          'div',
+          { className: 'jx-row' },
+          action(
+            '扫描命名方案',
+            () => runAction(previewAssetNaming()),
+            busy || dirty || historical || !script || !view.workspaceRoot
+          )
+        ),
+        namingReport
+          ? h(
+              'div',
+              null,
+              h(
+                'div',
+                { className: 'jx-muted' },
+                `共 ${namingReport.total} 张 · 待改名 ${namingReport.rename} · 已符合 ${namingReport.unchanged} · 跳过 ${namingReport.skipped} · 冲突 ${namingReport.conflicts}`
+              ),
+              namingReport.warnings.length
+                ? h(
+                    'details',
+                    null,
+                    h('summary', { className: 'jx-muted' }, `命名提示 ${namingReport.warnings.length} 项`),
+                    h(
+                      'ul',
+                      null,
+                      namingReport.warnings.slice(0, 50).map((warning, i) => h('li', { key: i }, warning))
+                    )
+                  )
+                : null,
+              h(
+                'details',
+                null,
+                h(
+                  'summary',
+                  { className: 'jx-muted' },
+                  `查看改名清单（${namingReport.items.filter((item) => item.status === 'rename').length} 条）`
+                ),
+                h(
+                  'div',
+                  { className: 'jx-pre', style: { maxHeight: '280px', overflow: 'auto' } },
+                  namingReport.items
+                    .filter((item) => item.status === 'rename')
+                    .slice(0, 150)
+                    .map((item) =>
+                      h('div', { key: item.relativePath }, `${item.relativePath}  →  ${item.newRelativePath}`)
+                    )
+                )
+              ),
+              view.selectedProject
+                ? h(
+                    'div',
+                    { className: 'jx-row' },
+                    action(
+                      `确认改名并上传到 #${view.selectedProject.id} ${view.selectedProject.name}`,
+                      () => runAction(applyAssetNaming()),
+                      busy || dirty || historical || namingReport.total === 0
+                    ),
+                    h(
+                      'span',
+                      { className: 'jx-warn' },
+                      `会上传 ${namingReport.total} 张，按分类文件夹依次执行，可能需要几分钟`
+                    )
+                  )
+                : h('div', { className: 'jx-warn' }, '请先在上方项目列表选择目标灵矩项目，再执行改名并上传。')
+            )
+          : null,
+        namingResult
+          ? h(
+              'div',
+              null,
+              h(
+                'div',
+                { className: 'jx-muted' },
+                `命名完成：改名 ${namingResult.renamed} · 上传 ${namingResult.uploaded} · 跳过 ${namingResult.skipped} · 失败 ${namingResult.failed}`
+              ),
+              h('div', { className: 'jx-muted' }, `对照表：${namingResult.logPath}`),
+              namingResult.uploads.length
+                ? h(
+                    'div',
+                    { className: 'jx-muted' },
+                    namingResult.uploads
+                      .map((upload) => `${upload.folder}：${upload.uploaded}/${upload.total}`)
+                      .join(' · ')
+                  )
+                : null,
+              namingResult.warnings.length
+                ? h(
+                    'details',
+                    null,
+                    h('summary', { className: 'jx-muted' }, `上传提示 ${namingResult.warnings.length} 项`),
+                    h(
+                      'ul',
+                      null,
+                      namingResult.warnings.slice(0, 40).map((warning, i) => h('li', { key: i }, warning))
+                    )
+                  )
+                : null
+            )
+          : null,
+        plan ? h('div', { className: 'jx-warn' }, '当前已有编排：改名后请重新生成分镜与站位。') : null
       ),
       h(
         'button',

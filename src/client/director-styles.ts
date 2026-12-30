@@ -211,6 +211,9 @@ export const DIRECTOR_CSS = `
 .jx-root :is(.jx-setup,.jx-upload) label:not(.jx-row) {display:grid;gap:6px;grid-template-columns:minmax(0,1fr);align-items:end;min-width:0;font-size:12px;font-weight:560;color:var(--jx-low);}
 .jx-root .jx-setup :is(input,select) {font-size:13px;font-weight:440;}
 .jx-root .jx-setup-options>.jx-btn-primary {min-height:40px;font-size:14px;}
+.jx-naming-block {display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--jx-rule);}
+.jx-naming-block .jx-pre>div {font:12px/1.7 var(--jx-mono);white-space:nowrap;}
+.jx-naming-block ul {margin:0;padding-left:18px;color:var(--jx-low);font-size:12px;line-height:1.7;}
 .jx-root .jx-profile {grid-column:1/-1;min-height:48px;padding:8px var(--jx-inset);}
 .jx-profile>.jx-muted {min-width:0;flex:1 1 300px;}
 .jx-root .jx-batch-picks {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}

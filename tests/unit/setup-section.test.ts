@@ -61,6 +61,12 @@ function makeProps(overrides: Partial<SetupSectionProps> = {}) {
     outputDirInput: '匠序/成片与尾帧',
     snippetStrategy: 'episode',
     currentTemplate: undefined,
+    naming: {
+      namingReport: null,
+      namingResult: null,
+      previewAssetNaming: async () => undefined,
+      applyAssetNaming: async () => undefined
+    },
     proposed: undefined,
     section: (page) => ({ className: 'jx-section', hidden: false, 'aria-label': page }),
     action: (text, fn, disabled = false) =>

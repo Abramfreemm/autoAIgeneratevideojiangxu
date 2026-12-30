@@ -35,6 +35,8 @@ export interface ActionArgs {
   download_videos: Second<'downloadVideos'>;
   inspect_assets: Second<'inspectAssets'>;
   preview_local_image: Second<'previewLocalImage'>;
+  preview_asset_naming: Second<'previewAssetNaming'>;
+  rename_upload_assets: Second<'renameAndUploadAssets'>;
   upload_assets_from_folder: Second<'uploadAssetFolder'>;
   upload_single_asset: Second<'uploadSingleAsset'>;
   upload_single_asset_data: Second<'uploadSingleAssetData'>;
@@ -263,6 +265,13 @@ const SPECS: Record<ActionName, ObjectSpec> = {
   },
   inspect_assets: { workspaceDir: workspace(), online: bool(), offset: int({ min: 0 }), query: str() },
   preview_local_image: { localPath: str({ required: true, nonEmpty: true }), workspaceDir: workspace() },
+  preview_asset_naming: { script: str(), workspaceDir: workspace() },
+  rename_upload_assets: {
+    script: str({ required: true, nonEmpty: true }),
+    digest: str({ required: true, nonEmpty: true }),
+    projectId: int({ min: 1 }),
+    workspaceDir: workspace()
+  },
   upload_assets_from_folder: {
     folderPath: str({ required: true, nonEmpty: true }),
     projectId: int({ min: 1 }),

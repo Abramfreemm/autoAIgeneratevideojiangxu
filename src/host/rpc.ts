@@ -23,6 +23,8 @@ const ALLOWED_ACTIONS = new Set([
   'blocking_plate',
   'ensure_snippet',
   'preview_local_image',
+  'preview_asset_naming',
+  'rename_upload_assets',
   'upload_assets_from_folder',
   'pick_folder',
   'select_project',
@@ -151,6 +153,12 @@ export function registerStudioRpc(ctx: ConnectionFetchRegistry, service: StudioS
             break;
           case 'preview_local_image':
             value = await service.previewLocalImage(sessionId, parseActionArgs('preview_local_image', args));
+            break;
+          case 'preview_asset_naming':
+            value = await service.previewAssetNaming(sessionId, parseActionArgs('preview_asset_naming', args));
+            break;
+          case 'rename_upload_assets':
+            value = await service.renameAndUploadAssets(sessionId, parseActionArgs('rename_upload_assets', args));
             break;
           case 'upload_assets_from_folder': {
             const a = parseActionArgs('upload_assets_from_folder', args);

@@ -63,6 +63,9 @@ test('入参校验：批处理、上传、归档和素材操作不接受错误�
   rejects('archive', { action: 'list', offset: -1 }, /offset/);
   rejects('upload_assets_from_folder', { folderPath: '资产', defaultKind: 'video' }, /defaultKind/);
   rejects('upload_assets_from_folder', { defaultKind: 'scene' }, /folderPath/);
+  rejects('rename_upload_assets', { script: '剧本.txt' }, /digest/);
+  rejects('rename_upload_assets', { digest: 'd1' }, /script/);
+  assert.equal(parseActionArgs('preview_asset_naming', { script: '剧本.txt' }).script, '剧本.txt');
   rejects('download_videos', { requestIds: ['a', 'a'] }, /requestIds/);
   rejects('refresh_assets', { previewOnly: 'yes' }, /previewOnly/);
   rejects('bind_reference', { revision: 'r', shotId: '1-1', slotKey: '人物·甲', refKey: '', scope: 'world' }, /scope/);

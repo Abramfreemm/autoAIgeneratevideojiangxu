@@ -125,6 +125,14 @@ export class StudioService {
   previewLocalImage(...args: Args<AssetService['previewLocalImage']>): Result<AssetService['previewLocalImage']> {
     return this.assets.previewLocalImage(...args);
   }
+  previewAssetNaming(...args: Args<AssetService['previewAssetNaming']>): Result<AssetService['previewAssetNaming']> {
+    return this.assets.previewAssetNaming(...args);
+  }
+  renameAndUploadAssets(
+    ...args: Args<AssetService['renameAndUploadAssets']>
+  ): Result<AssetService['renameAndUploadAssets']> {
+    return this.assets.renameAndUploadAssets(...args);
+  }
   uploadAssetFolder(...args: Args<AssetService['uploadAssetFolder']>): Result<AssetService['uploadAssetFolder']> {
     return this.assets.uploadAssetFolder(...args);
   }

@@ -77,12 +77,20 @@ function parseBody(body: string, kind?: AssetKind): ParsedAssetLabel {
   const name = body.replace(/(?:\s+|[·｜|•_-])(?:\d{1,3}-\d{1,2}(?:[、,，\s]+\d{1,3}-\d{1,2})*)\s*$/, '').trim();
   if (kind === 'scene') {
     const time = SCENE_TIME.exec(name);
-    if (!time || !time.index) return { baseName: name, state: '', sceneTags };
-    const baseName = name
-      .slice(0, time.index)
-      .replace(/[\s·\-_｜|•]+$/, '')
-      .trim();
-    return { baseName: baseName || name, state: (time[1] ?? time[2] ?? '').replace(/间$/, ''), sceneTags };
+    if (time && time.index) {
+      const baseName = name
+        .slice(0, time.index)
+        .replace(/[\s·\-_｜|•]+$/, '')
+        .trim();
+      return { baseName: baseName || name, state: (time[1] ?? time[2] ?? '').replace(/间$/, ''), sceneTags };
+    }
+    // A look/feature suffix separated by " · " is part of the scene state
+    // (破败雪日 / 暖炕 / 粮摊), not the searchable place name.
+    const look = /^(.+?)\s+·\s+(.+?)(?:\s+[内外])?$/.exec(name);
+    if (look) {
+      return { baseName: look[1]!.trim() || name, state: look[2]!.trim(), sceneTags };
+    }
+    return { baseName: name, state: '', sceneTags };
   }
   const parts = name.split(/\s*[·｜|•]\s*|\s*[-_]\s*(?=[^\d])/);
   let baseName = (parts[0] ?? name).trim();
@@ -123,6 +131,12 @@ export function assetScopeCoversScene(label: string, sceneId: string): boolean |
   return scopeRank(prefix, sceneId) !== undefined;
 }
 
+/** Raw scene scope from a file label, before expanding ranges against the script. */
+export function parseAssetScope(label: string): { scopes: string[]; body: string; flashIndex?: number } | undefined {
+  const prefix = prefixOf(label);
+  return prefix ? { scopes: prefix.scopes, body: prefix.body, flashIndex: prefix.flashIndex } : undefined;
+}
+
 /**
  * Same picture imported twice (cloud + local). Equal kind, entity and state
  * always merge; when exactly one state is empty, both labels must be scoped to
@@ -161,11 +175,15 @@ export function timeEvidence(state: string, expected: string): number {
   const clean = (s: string) => s.replace(/[\s/／·内外]/g, '').replace(/间$/, '');
   const actual = clean(state),
     wanted = clean(expected);
-  if (!TIME_ONLY.test(actual)) return 0;
-  if (actual === wanted) return 2;
+  // Look names may embed a time cue (破败雪日 / 破败黄昏 / 清晨暖炕). Use it
+  // before falling back to "unknown", while still ignoring unrelated words.
   const period = (s: string) =>
-    /^(夜|晚|深夜)$/.test(s) ? 'night' : /^(日|白天|午后|正午|上午|下午|雪日)$/.test(s) ? 'day' : s;
-  return period(actual) === period(wanted) ? 1 : -1;
+    /夜|晚|深夜|黄昏|凌晨/.test(s) ? 'night' : /日|晨|上午|白天|正午|午后|下午|晴|早/.test(s) ? 'day' : undefined;
+  const actualPeriod = period(actual);
+  const wantedPeriod = period(wanted);
+  if (!actualPeriod || !wantedPeriod) return 0;
+  if (actual === wanted) return 2;
+  return actualPeriod === wantedPeriod ? 1 : -1;
 }
 
 export function isFlashAsset(asset: CatalogAsset): boolean {
