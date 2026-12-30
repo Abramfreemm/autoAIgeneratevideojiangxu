@@ -5,7 +5,9 @@ import {
   selectionFor,
   editedDirection,
   directionDraft,
-  isAutoRetryableRateLimit,
+  MAX_GENERATION_RETRIES,
+  generationRetryDelayMs,
+  isAutoRetryableStatus,
   tailRetryDelayMs
 } from '../../src/client/production.ts';
 import { applyDirectionEdits } from '../../src/core/direction-edits.ts';
@@ -28,11 +30,17 @@ const shot = (id: string, opts: Partial<ShotPlan> = {}) =>
 const receipt = (id: string, status: VideoJobRecord['status'], lineage = `L${id}`) =>
   ({ shotId: id, episode: 1, segmentNo: Number(id), status, lineage }) as VideoJobRecord;
 
-test('只有提交阶段被限流才允许自动重提；任务执行失败不会自动再生成', () => {
-  assert.equal(isAutoRetryableRateLimit({ status: 'rejected', error: '请求频繁,请稍后重试' }), true);
-  assert.equal(isAutoRetryableRateLimit({ status: 'rejected', error: '内容违规' }), false);
-  assert.equal(isAutoRetryableRateLimit({ status: 'failed', error: '视频生成失败，请稍后重试' }), false);
-  assert.equal(isAutoRetryableRateLimit({ status: 'failed', error: '请求频繁,请稍后重试' }), false);
+test('平台生成失败与提交被拒都会自动重试；退避有上限且每个镜头重生成次数有上限', () => {
+  assert.equal(isAutoRetryableStatus('failed'), true);
+  assert.equal(isAutoRetryableStatus('rejected'), true);
+  assert.equal(isAutoRetryableStatus('succeeded'), false);
+  assert.equal(isAutoRetryableStatus('pending'), false);
+  assert.equal(isAutoRetryableStatus('submission_unknown'), false);
+  assert.equal(MAX_GENERATION_RETRIES, 6);
+  assert.equal(generationRetryDelayMs(1), 30_000);
+  assert.equal(generationRetryDelayMs(2), 60_000);
+  assert.equal(generationRetryDelayMs(5), 300_000);
+  assert.equal(generationRetryDelayMs(9), 300_000);
   assert.equal(tailRetryDelayMs(1), 5_000);
   assert.equal(tailRetryDelayMs(2), 10_000);
   assert.equal(tailRetryDelayMs(6), 60_000);

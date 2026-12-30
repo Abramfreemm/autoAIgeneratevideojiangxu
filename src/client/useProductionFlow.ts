@@ -3,8 +3,9 @@ import type { BatchQuote, ProjectPlan, ShotPlan, StudioViewSnapshot, VideoJobRec
 import type { DownloadReport } from '../lingju/downloads.ts';
 import type { Page } from './Director.tsx';
 import {
-  TAIL_RETRY_LIMIT,
-  isAutoRetryableRateLimit,
+  MAX_GENERATION_RETRIES,
+  generationRetryDelayMs,
+  isAutoRetryableStatus,
   pendingJob,
   POLL_INTERVAL_MS,
   productionState,
@@ -41,12 +42,11 @@ interface AutoRun {
   spent: number;
   submitted: number;
   failed: number;
-  retries: Map<string, { count: number; nextAt: number }>;
+  retries: Map<string, { count: number; nextAt: number; lastJob?: string }>;
   tailRetries: Map<string, { count: number; nextAt: number }>;
   fatalErrors: string[];
 }
 
-const isRateLimitMessage = (message: string) => /频繁|429|too many|rate.?limit|限流/i.test(message);
 type Invoke = (action: string, args?: Record<string, unknown>) => Promise<unknown>;
 type PollResult = { jobs: VideoJobRecord[]; errors: string[] };
 
@@ -594,14 +594,7 @@ export function useProductionFlow({
       );
       if (needTail.length) {
         const retryOf = (job: VideoJobRecord) => run.tailRetries.get(job.requestId);
-        for (const job of needTail) {
-          if ((retryOf(job)?.count ?? 0) >= TAIL_RETRY_LIMIT) {
-            const message = `${job.shotId} 自动提取尾帧连续失败，已停止自动续接该段`;
-            if (!run.fatalErrors.includes(message)) run.fatalErrors.push(message);
-          }
-        }
-        const pendingTail = needTail.filter((job) => (retryOf(job)?.count ?? 0) < TAIL_RETRY_LIMIT);
-        const dueTail = pendingTail.filter((job) => (retryOf(job)?.nextAt ?? 0) <= Date.now());
+        const dueTail = needTail.filter((job) => (retryOf(job)?.nextAt ?? 0) <= Date.now());
         if (dueTail.length) {
           publishAuto(run, 'extracting', `正在通过灵矩 CDN 自动提取并上传 ${dueTail.length} 个续接尾帧…`);
           try {
@@ -694,38 +687,64 @@ export function useProductionFlow({
       }
       const candidates: string[] = [];
       const retryWait: number[] = [];
+      const retryPlanned: Array<{
+        shotId: string;
+        status: string;
+        error?: string;
+        count: number;
+        nextAt: number;
+      }> = [];
       for (const shot of plan.shots) {
         const related = jobs
           .filter((job) => job.shotId === shot.id && job.lineage === shot.lineage)
           .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0));
         const last = related[0];
-        if (last && (last.status === 'rejected' || last.status === 'failed')) {
-          // A platform task failure already ran (and may have spent points).
-          // Only a submission-side rate-limit rejection is safe to retry automatically.
-          if (isAutoRetryableRateLimit(last)) {
-            const retry = run.retries.get(shot.id) ?? { count: 0, nextAt: 0 };
-            if (retry.count >= 6) {
-              if (!run.fatalErrors.includes(`${shot.id}：请求频繁重试已达上限`))
-                run.fatalErrors.push(`${shot.id}：请求频繁重试已达上限`);
+        if (last && isAutoRetryableStatus(last.status)) {
+          const retry = run.retries.get(shot.id) ?? { count: 0, nextAt: 0, lastJob: '' };
+          if (retry.lastJob !== last.requestId) {
+            // Newly observed failure: read its status/error, schedule one automatic
+            // re-generation after backoff, and count it against the per-shot cap.
+            if (retry.count >= MAX_GENERATION_RETRIES) {
+              const reason = `${shot.id} 自动重生成已达 ${MAX_GENERATION_RETRIES} 次上限：${last.error ?? '平台任务失败'}`;
+              if (!run.fatalErrors.includes(reason)) run.fatalErrors.push(reason);
               continue;
             }
-            if (retry.nextAt > now) {
-              retryWait.push(retry.nextAt - now);
-              continue;
-            }
-            if (prod.eligible.has(shot.id)) candidates.push(shot.id);
+            retry.count += 1;
+            retry.lastJob = last.requestId;
+            retry.nextAt = now + generationRetryDelayMs(retry.count);
+            run.retries.set(shot.id, retry);
+            retryPlanned.push({
+              shotId: shot.id,
+              status: last.status,
+              error: last.error,
+              count: retry.count,
+              nextAt: retry.nextAt
+            });
+          }
+          if (retry.nextAt > now) {
+            retryWait.push(retry.nextAt - now);
             continue;
           }
-          const reason =
-            last.status === 'failed'
-              ? `${shot.id}：平台任务执行失败：${last.error ?? '未返回具体原因'}`
-              : `${shot.id}：${last.error ?? '平台任务失败'}`;
-          if (!run.fatalErrors.includes(reason)) run.fatalErrors.push(reason);
+          if (!prod.eligible.has(shot.id)) continue;
+          candidates.push(shot.id);
           continue;
         }
         if (!prod.eligible.has(shot.id)) continue;
         const status = prod.statusOf(shot);
         if (status === 'ready' || status === 'warning') candidates.push(shot.id);
+      }
+      for (const item of retryPlanned) {
+        const wait = Math.max(0, Math.round((item.nextAt - Date.now()) / 1000));
+        await logAuto(
+          'retry_scheduled',
+          `${item.shotId} ${item.status === 'failed' ? '平台生成失败' : '提交被拒'}${item.error ? `：${item.error}` : ''}；已安排 ${wait} 秒后自动重试（第 ${item.count} 次）`,
+          {
+            shotIds: [item.shotId],
+            error: item.error ?? item.status,
+            spent: run.spent,
+            count: item.count
+          }
+        );
       }
 
       if (!candidates.length) {
@@ -734,7 +753,7 @@ export function useProductionFlow({
           publishAuto(
             run,
             'waiting',
-            `平台请求频繁，${Math.ceil(wait / 1000)} 秒后自动重试（已提交 ${run.submitted} 段 · ${run.spent} 积分）`
+            `失败任务已读取错误状态，${Math.ceil(wait / 1000)} 秒后自动重试（已提交 ${run.submitted} 段 · ${run.spent} 积分）`
           );
           await pauseAutoSleep(wait, run);
           snapshot = (await refresh()) ?? snapshot;
@@ -742,9 +761,7 @@ export function useProductionFlow({
         }
         const tailWait = needTail
           .map((job) => run.tailRetries.get(job.requestId))
-          .filter(
-            (retry): retry is { count: number; nextAt: number } => retry !== undefined && retry.count < TAIL_RETRY_LIMIT
-          )
+          .filter((retry): retry is { count: number; nextAt: number } => retry !== undefined)
           .map((retry) => retry.nextAt - Date.now())
           .filter((ms) => ms >= 0);
         if (tailWait.length) {
@@ -844,25 +861,6 @@ export function useProductionFlow({
       run.submitted += res.submitted.length;
       run.failed += res.failed.length;
       run.spent += charged;
-      for (const item of res.failed) {
-        if (isRateLimitMessage(item.error)) {
-          const retry = run.retries.get(item.shotId) ?? { count: 0, nextAt: 0 };
-          retry.count += 1;
-          retry.nextAt = Date.now() + Math.min(5 * 60_000, 30_000 * 2 ** Math.min(4, retry.count - 1));
-          run.retries.set(item.shotId, retry);
-          await logAuto(
-            'retry_scheduled',
-            `${item.shotId} 请求频繁，已安排 ${Math.round((retry.nextAt - Date.now()) / 1000)} 秒后自动重试`,
-            {
-              shotIds: [item.shotId],
-              spent: run.spent,
-              error: item.error
-            }
-          );
-        } else if (!run.fatalErrors.includes(`${item.shotId}：${item.error}`)) {
-          run.fatalErrors.push(`${item.shotId}：${item.error}`);
-        }
-      }
       await logAuto(
         'batch_submitted',
         `自动提交 ${res.submitted.length} 段${res.failed.length ? `，失败/未受理 ${res.failed.length} 段` : ''}（本批 ${charged} 积分，累计 ${run.spent} 积分）`,

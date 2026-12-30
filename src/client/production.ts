@@ -2,11 +2,17 @@ import type { ProjectPlan, ShotPlan, VideoJobRecord } from '../shared/types.ts';
 
 export const POLL_INTERVAL_MS = 18_000;
 export const pendingJob = (job: VideoJobRecord) => job.status === 'pending' || job.status === 'processing';
-export const TAIL_RETRY_LIMIT = 3;
+/** Maximum automatic re-generation attempts for a failed shot within one run. */
+export const MAX_GENERATION_RETRIES = 6;
 
-/** Only a rate-limited submission rejection may be retried automatically. */
-export function isAutoRetryableRateLimit(job: Pick<VideoJobRecord, 'status' | 'error'>): boolean {
-  return job.status === 'rejected' && /频繁|429|too many|rate.?limit|限流/i.test(job.error ?? '');
+/** Any rejected submission or failed generation is retried automatically. */
+export function isAutoRetryableStatus(status: VideoJobRecord['status']): boolean {
+  return status === 'rejected' || status === 'failed';
+}
+
+/** Exponential backoff for automatic re-generation after a failed task. */
+export function generationRetryDelayMs(count: number): number {
+  return Math.min(300_000, 30_000 * 2 ** Math.min(4, Math.max(0, count - 1)));
 }
 
 /** Exponential backoff for automatic tail-frame extraction retries. */
