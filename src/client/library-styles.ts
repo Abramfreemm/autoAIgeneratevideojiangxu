@@ -39,8 +39,8 @@ export const LIBRARY_CSS = `
 .jx-root .jx-lib-shell .jx-lib-kinds button {border-color:var(--jx-rule);}
 .jx-root .jx-lib-shell .jx-lib-kinds button:is(:hover,[aria-pressed=true]) {border-color:color-mix(in srgb,var(--jx-lib-tone) 50%,var(--jx-rule));background:color-mix(in srgb,var(--jx-lib-tone) 7%,var(--jx-surface));}
 .jx-root .jx-lib-shell .jx-lib-kinds button[aria-pressed=true] {color:var(--jx-lib-tone);font-weight:700;box-shadow:inset 0 -2px var(--jx-lib-tone);}
-.jx-root .jx-lib-shell .jx-lib-tabs button:is(:hover,[aria-pressed=true]),.jx-root .jx-lib-shell .jx-lib-sources button:is(:hover,[aria-pressed=true]) {background:var(--jx-surface);border-color:var(--jx-rule);color:var(--jx-lib-tone,var(--jx-accent));box-shadow:0 1px 3px color-mix(in srgb,var(--jx-night) 8%,transparent);}
-.jx-root .jx-lib-shell :is(.jx-lib-tabs,.jx-lib-sources) button[aria-pressed=true] {font-weight:700;box-shadow:inset 0 -2px currentColor;}
+ .jx-root .jx-lib-shell .jx-lib-tabs button:is(:hover,[aria-pressed=true]),.jx-root .jx-lib-shell .jx-lib-sources button:is(:hover,[aria-checked=true]) {background:var(--jx-surface);border-color:var(--jx-rule);color:var(--jx-lib-tone,var(--jx-accent));box-shadow:0 1px 3px color-mix(in srgb,var(--jx-night) 8%,transparent);}
+ .jx-root .jx-lib-shell .jx-lib-tabs button[aria-pressed=true],.jx-root .jx-lib-shell .jx-lib-sources button[aria-checked=true] {font-weight:700;box-shadow:inset 0 -2px currentColor;}
 .jx-lib-tools {display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
 .jx-lib-tools .jx-lib-search {flex:1 1 215px;}
 .jx-lib-filters {flex:1 1 214px;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:6px;}

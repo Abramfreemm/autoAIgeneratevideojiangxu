@@ -112,7 +112,8 @@ function icon(name: keyof typeof paths, size = 16) {
 
 const tabs = ['browse', 'missing', 'conflicts'] as const;
 const kinds = ['all', 'character', 'scene', 'item', 'reference'] as const;
-const sources = ['all', 'local', 'cloud'] as const;
+const sources = ['cloud', 'local'] as const;
+const DEFAULT_SOURCE: (typeof sources)[number] = 'cloud';
 type Filter = CatalogFilter & { state?: string };
 
 export function AssetManager(props: AssetManagerProps) {
@@ -133,7 +134,7 @@ function CatalogPanel({
   const t = (key: keyof typeof labels) => labels[key][lang === 'zh' ? 0 : 1];
   const [expanded, setExpanded] = React.useState(true);
   const [tab, setTab] = React.useState<(typeof tabs)[number]>('browse');
-  const [filter, setFilter] = React.useState<Filter>({});
+  const [filter, setFilter] = React.useState<Filter>({ source: DEFAULT_SOURCE });
   const [page, setPage] = React.useState(0);
   const results = React.useRef<HTMLDivElement>(null);
   const index = React.useMemo(() => {
@@ -286,10 +287,11 @@ function CatalogPanel({
                     <button
                       type="button"
                       key={key}
-                      aria-pressed={(filter.source ?? 'all') === key}
+                      role="switch"
+                      aria-checked={(filter.source ?? DEFAULT_SOURCE) === key}
                       onClick={() => update({ ...filter, source: key })}
                     >
-                      {key !== 'all' && icon(key, 15)}
+                      {icon(key, 15)}
                       {t(key)}
                       <b>{index.counts[key]}</b>
                     </button>
@@ -371,7 +373,11 @@ function CatalogPanel({
                 {t('results')} <b>{tab === 'browse' ? matches.length : problems.length}</b>
               </span>
               {tab === 'browse' && (
-                <button className="jx-lib-clear" type="button" onClick={() => update({})}>
+                <button
+                  className="jx-lib-clear"
+                  type="button"
+                  onClick={() => update({ source: filter.source ?? DEFAULT_SOURCE })}
+                >
                   {t('clear')}
                 </button>
               )}
