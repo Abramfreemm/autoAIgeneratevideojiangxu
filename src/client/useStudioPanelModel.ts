@@ -353,7 +353,18 @@ export function useStudioPanelModel(input: StudioPanelModelInput) {
   });
 
   const connected = view?.connection.status === 'connected';
-  const locked = busy || historical || dirty || configChanged || Boolean(production.quote);
+  const lockedReason = busy
+    ? '正在处理中，请稍候…'
+    : historical
+      ? '当前是历史版本，请切回当前版本后再编辑'
+      : dirty
+        ? '有未保存的修改，请先保存或放弃后再换图'
+        : production.quote
+          ? '当前有未提交的核价单，请先提交或取消核价'
+          : '';
+  // A changed template/settings no longer locks image binding: the binding is
+  // still useful, and the user can regenerate the plan afterwards.
+  const locked = Boolean(lockedReason);
   const section = (target: Page) => ({
     className: 'jx-section jx-' + target,
     hidden: page !== target,
@@ -397,6 +408,7 @@ export function useStudioPanelModel(input: StudioPanelModelInput) {
     historical,
     hasPlate,
     locked,
+    lockedReason,
     connected,
     section,
     action,

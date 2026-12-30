@@ -65,6 +65,8 @@ test('入参校验：批处理、上传、归档和素材操作不接受错误�
   rejects('upload_assets_from_folder', { defaultKind: 'scene' }, /folderPath/);
   rejects('rename_upload_assets', { script: '剧本.txt' }, /digest/);
   rejects('rename_upload_assets', { digest: 'd1' }, /script/);
+  rejects('auto_fill_blocked', { revision: 'r1', scope: 'all' }, /scope/);
+  assert.equal(parseActionArgs('auto_fill_blocked', { revision: 'r1' }).revision, 'r1');
   assert.equal(parseActionArgs('preview_asset_naming', { script: '剧本.txt' }).script, '剧本.txt');
   rejects('download_videos', { requestIds: ['a', 'a'] }, /requestIds/);
   rejects('refresh_assets', { previewOnly: 'yes' }, /previewOnly/);

@@ -21,6 +21,7 @@ export interface ActionArgs {
   refresh_models: { workspaceDir?: string };
   build_plan: Second<'buildPlan'>;
   bind_reference: Second<'bindReference'>;
+  auto_fill_blocked: Second<'autoFillBlocked'>;
   add_extra_reference: Second<'addExtraReference'>;
   remove_extra_reference: Second<'removeExtraReference'>;
   update_direction: Second<'updateDirection'>;
@@ -196,6 +197,11 @@ const SPECS: Record<ActionName, ObjectSpec> = {
     slotKey: str({ required: true }),
     refKey: str({ required: true }),
     scope: { type: 'enum', values: ['shot', 'scene', 'episode', 'all'] },
+    workspaceDir: workspace()
+  },
+  auto_fill_blocked: {
+    revision: str({ required: true }),
+    scope: { type: 'enum', values: ['shot', 'scene'] },
     workspaceDir: workspace()
   },
   add_extra_reference: {

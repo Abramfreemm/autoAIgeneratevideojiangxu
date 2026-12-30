@@ -21,6 +21,7 @@ export interface BoardSectionProps {
   historical: boolean;
   configChanged: boolean;
   locked: boolean;
+  lockedReason: string;
   state: ReturnType<typeof productionState>;
   checked: Set<string>;
   scope: 'shot' | 'scene' | 'episode' | 'all';
@@ -47,6 +48,7 @@ export interface BoardSectionProps {
   markDirty: () => void;
   refresh: (targetPath?: string) => Promise<unknown>;
   handleBindRef: (slot: string, refKey: string) => Promise<unknown>;
+  handleAutoFillBlocked: () => Promise<unknown>;
   handleExportIssueReport: () => Promise<unknown>;
   handlePlate: (action: 'render' | 'remove') => Promise<unknown>;
   handleSaveDirection: () => Promise<unknown>;
@@ -78,6 +80,7 @@ export function BoardSection(props: BoardSectionProps) {
     historical,
     configChanged,
     locked,
+    lockedReason,
     state,
     checked,
     scope,
@@ -102,6 +105,7 @@ export function BoardSection(props: BoardSectionProps) {
     markDirty,
     refresh,
     handleBindRef,
+    handleAutoFillBlocked,
     handleExportIssueReport,
     handlePlate,
     handleSaveDirection,
@@ -236,6 +240,7 @@ export function BoardSection(props: BoardSectionProps) {
   return h(
     'section',
     section('board'),
+    lockedReason ? h('div', { className: 'jx-note jx-warn', role: 'status' }, lockedReason) : null,
     h(
       'article',
       { className: 'jx-desk' },
@@ -306,6 +311,7 @@ export function BoardSection(props: BoardSectionProps) {
                     h('option', { value: 'all' }, t('allNamed'))
                   )
                 ),
+                action('自动补齐阻塞', () => runAction(handleAutoFillBlocked()), locked),
                 action(t('manage'), () => go('library'), dirty)
               )
             }),

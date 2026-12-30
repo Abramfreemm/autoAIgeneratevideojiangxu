@@ -186,6 +186,24 @@ export function usePlanEditing({
     setScope('shot');
   };
 
+  const handleAutoFillBlocked = async () => {
+    if (!plan || busy || dirty || historical) return;
+    if (
+      !window.confirm(
+        '自动补齐当前所有可唯一确定的阻塞槽位？\n规则：只补缺图/歧义槽位，默认只扩散到同场次，不覆盖已有手工绑定、锁定槽位和已完成镜头；多候选歧义会跳过。'
+      )
+    )
+      return;
+    const result = (await invoke('auto_fill_blocked', { revision: plan.revision })) as {
+      filled: string[];
+      skipped: number;
+    };
+    await refresh();
+    setMessage(
+      `自动补齐阻塞：已补齐 ${result.filled.length} 个槽位${result.skipped ? `，跳过 ${result.skipped} 个（已有绑定、多候选或无法匹配）` : ''}`
+    );
+  };
+
   const handleExtra = async (refKey: string, remove: boolean) => {
     if (!plan || !activeShot || dirty || !refKey || busy) return;
     await invoke(remove ? 'remove_extra_reference' : 'add_extra_reference', {
@@ -364,6 +382,7 @@ export function usePlanEditing({
     handleBuild,
     handleRefresh,
     handleBindRef,
+    handleAutoFillBlocked,
     handleExtra,
     handleSaveDirection,
     handleExportIssueReport,

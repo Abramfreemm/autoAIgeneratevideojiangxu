@@ -12,6 +12,7 @@ const ALLOWED_ACTIONS = new Set([
   'refresh_models',
   'build_plan',
   'bind_reference',
+  'auto_fill_blocked',
   'add_extra_reference',
   'remove_extra_reference',
   'update_direction',
@@ -114,6 +115,9 @@ export function registerStudioRpc(ctx: ConnectionFetchRegistry, service: StudioS
             break;
           case 'bind_reference':
             value = await service.bindReference(sessionId, parseActionArgs('bind_reference', args));
+            break;
+          case 'auto_fill_blocked':
+            value = await service.autoFillBlocked(sessionId, parseActionArgs('auto_fill_blocked', args));
             break;
           case 'add_extra_reference':
             value = await service.addExtraReference(sessionId, parseActionArgs('add_extra_reference', args));

@@ -28,6 +28,7 @@ import { parseEpisodeSelection } from '../shared/episodes.ts';
 import { assertPathInsideWorkspace, buildProjectPlan, listWorkspaceScripts } from '../core/planner.ts';
 
 import { buildIssueReport } from '../core/issue-report.ts';
+import { suggestions } from '../client/director-model.ts';
 
 export class PlanningService {
   private readonly core: StudioCore;
@@ -600,6 +601,107 @@ export class PlanningService {
       );
       await repo.saveWorkspaceState({ options, plan });
       return plan;
+    });
+  }
+
+  /**
+   * Fill only blocked (missing/ambiguous) slots whose recommendation is unique.
+   * Never replaces an existing manual binding, locked slot or completed shot.
+   * Default scope is the current scene; scene images still respect time of day.
+   */
+  async autoFillBlocked(
+    sessionId: string,
+    args: { revision: string; scope?: 'shot' | 'scene'; workspaceDir?: string }
+  ): Promise<{ plan: ProjectPlan; filled: string[]; skipped: number }> {
+    const workspaceRoot = await this.core.resolveWorkspaceRoot(sessionId, args.workspaceDir);
+    return this.core.withLock(workspaceRoot, async () => {
+      const repo = await this.core.repositoryFor(workspaceRoot);
+      const stored = await this.core.ownedState(repo, workspaceRoot);
+      assertCondition(stored.plan, 'INVALID_INPUT', '请先生成编排');
+      assertCondition(stored.plan.revision === args.revision, 'REVISION_CONFLICT', '稿件已更新，请刷新后重试');
+      const scope = args.scope ?? 'scene';
+      assertCondition(['shot', 'scene'].includes(scope), 'INVALID_INPUT', '自动补齐只支持当前段或同场次');
+      const catalog = stored.plan.assetsCatalog;
+      const bindings: Record<string, Record<string, string>> = { ...(stored.options.bindings ?? {}) };
+      const completed = new Set(
+        repo
+          .listJobsByOwner(stored.plan.ownerScope)
+          .filter((job) => job.status === 'succeeded')
+          .map((job) => `${job.shotId}|${job.lineage}`)
+      );
+      const assigned = new Set<string>();
+      const filled: string[] = [];
+      let skipped = 0;
+      const blocked = (ref: ShotPlan['references'][number]) =>
+        ref.confidence === 'missing' || ref.confidence === 'ambiguous';
+      const manual = (shotId: string, slotKey: string) => Boolean(bindings[shotId]?.[slotKey]);
+      const assign = (shot: ShotPlan, ref: ShotPlan['references'][number], refKey: string) => {
+        if (assigned.has(`${shot.id}|${ref.slotKey}`)) return;
+        assigned.add(`${shot.id}|${ref.slotKey}`);
+        bindings[shot.id] = { ...(bindings[shot.id] ?? {}), [ref.slotKey]: refKey };
+        const asset = catalog.find((item) => item.refKey === refKey);
+        filled.push(`${shot.id} ${ref.slotKey} → ${asset?.label ?? refKey}`);
+      };
+      for (const shot of stored.plan.shots) {
+        if (completed.has(`${shot.id}|${shot.lineage}`)) continue;
+        for (const ref of shot.references) {
+          if (ref.locked || !blocked(ref)) continue;
+          if (manual(shot.id, ref.slotKey)) {
+            skipped++;
+            continue;
+          }
+          const candidates = suggestions(shot, ref, catalog);
+          if (candidates.length !== 1) {
+            skipped++;
+            continue;
+          }
+          const candidate = candidates[0]!;
+          assign(shot, ref, candidate.refKey);
+          if (scope === 'shot') continue;
+          for (const other of stored.plan.shots) {
+            if (other.id === shot.id || other.scene !== shot.scene) continue;
+            if (completed.has(`${other.id}|${other.lineage}`)) continue;
+            if (ref.kind === 'scene' && other.timeOfDay !== shot.timeOfDay) continue;
+            const target = other.references.find(
+              (item) => item.slotKey === ref.slotKey && item.kind === ref.kind && !item.locked
+            );
+            if (!target || !blocked(target) || manual(other.id, target.slotKey)) continue;
+            const choices = suggestions(other, target, catalog);
+            if (choices.some((item) => item.refKey === candidate.refKey)) assign(other, target, candidate.refKey);
+          }
+        }
+      }
+      if (!filled.length) return { plan: stored.plan, filled, skipped };
+      const options: PlanOptions = { ...(stored.options as PlanOptions), bindings };
+      const registry = await this.core.templates();
+      let modelPool: VideoModelSpec[] = [];
+      const { client, connection } = await this.core.buildClient({});
+      if (client && connection.status === 'connected') {
+        try {
+          modelPool = await this.core.getModelPool(client, connection);
+        } catch {
+          modelPool = [];
+        }
+      }
+      const plan = await buildProjectPlan({
+        workspaceRoot,
+        ownerScope: stored.plan.ownerScope,
+        options,
+        selectedProject: stored.plan.selectedProject,
+        cloudAssets: stored.plan.assetsCatalog.filter((asset) => asset.source === 'cloud'),
+        localAssets: stored.plan.assetsCatalog.filter((asset) => asset.source === 'local'),
+        cloudSyncNotes: stored.plan.syncNotes,
+        modelPool,
+        templates: registry,
+        tailFrames: repo.getTailFramesMap()
+      });
+      assertCondition(
+        plan.sourceDigest === stored.plan.sourceDigest,
+        'REVISION_CONFLICT',
+        '剧本已改变，请先预览新版编排'
+      );
+      await repo.saveWorkspaceState({ options, plan });
+      return { plan, filled, skipped };
     });
   }
 

@@ -65,6 +65,9 @@ export class StudioService {
   bindReference(...args: Args<PlanningService['bindReference']>): Result<PlanningService['bindReference']> {
     return this.planning.bindReference(...args);
   }
+  autoFillBlocked(...args: Args<PlanningService['autoFillBlocked']>): Result<PlanningService['autoFillBlocked']> {
+    return this.planning.autoFillBlocked(...args);
+  }
   addExtraReference(...args: Args<PlanningService['addExtraReference']>): Result<PlanningService['addExtraReference']> {
     return this.planning.addExtraReference(...args);
   }
