@@ -156,6 +156,7 @@ export function StudioPanelView(model: StudioPanelModel & { view: StudioViewSnap
     setProposal,
     handleBuild,
     handleRefresh,
+    handleClearCloud,
     handleBindRef,
     handleAutoFillBlocked,
     handleExtra,
@@ -217,7 +218,8 @@ export function StudioPanelView(model: StudioPanelModel & { view: StudioViewSnap
             request: archiveBrowser.shelfRequest,
             setup: archiveBrowser.setup,
             pick: archiveBrowser.pick,
-            open: archiveBrowser.open
+            open: archiveBrowser.open,
+            refresh
           })
         ),
       h(SetupSection, {
@@ -238,6 +240,7 @@ export function StudioPanelView(model: StudioPanelModel & { view: StudioViewSnap
         handlePickOutputDir,
         handleQueryProjects,
         handleRefresh,
+        handleClearCloud,
         handleSelectProject,
         handleUseOutputDir,
         historical,

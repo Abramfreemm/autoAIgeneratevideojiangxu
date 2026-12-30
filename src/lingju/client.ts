@@ -388,6 +388,16 @@ export class LingjuClient {
     };
   }
 
+  async deleteAssetTasks(projectId: number, ids: Array<string | number>): Promise<number> {
+    const unique = [...new Set(ids.map((id) => Number(id)).filter((id) => Number.isSafeInteger(id) && id > 0))];
+    for (let index = 0; index < unique.length; index += 30) {
+      await this.request<unknown>('POST', '/api/task/batchDelete', {
+        body: { project_id: projectId, ids: unique.slice(index, index + 30) }
+      });
+    }
+    return unique.length;
+  }
+
   async getUploadToken(): Promise<{
     token: string;
     keyPrefix: string;

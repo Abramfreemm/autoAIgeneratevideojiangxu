@@ -13,8 +13,9 @@ interface Props {
   open: (entry: ShelfEntry) => void;
   pick: () => void;
   setup: (file: string) => void;
+  refresh: (targetPath?: string) => Promise<unknown>;
 }
-export function ArchivePage({ view, lang, busy, request, open, pick, setup }: Props) {
+export function ArchivePage({ view, lang, busy, request, open, pick, setup, refresh }: Props) {
   const zh = lang === 'zh',
     t = (cn: string, en: string) => (zh ? cn : en);
   const [kind, setKind] = React.useState<ShelfKind | 'all'>('all');
@@ -32,6 +33,7 @@ export function ArchivePage({ view, lang, busy, request, open, pick, setup }: Pr
   const [message, setMessage] = React.useState('');
   const [pending, setPending] = React.useState(false);
   const [writing, setWriting] = React.useState(false);
+  const [deleting, setDeleting] = React.useState('');
   const lastButton = React.useRef<HTMLButtonElement | null>(null);
   const reader = React.useRef<HTMLElement>(null);
   const mounted = React.useRef(true);
@@ -87,7 +89,7 @@ export function ArchivePage({ view, lang, busy, request, open, pick, setup }: Pr
     reader.current.focus({ preventScroll: true });
     reader.current.scrollIntoView({ block: 'nearest' });
   }, [target, detail]);
-  const disabled = busy || writing || pending;
+  const disabled = busy || writing || pending || Boolean(deleting);
   function close() {
     setTarget(undefined);
     lastButton.current?.focus({ preventScroll: true });
@@ -124,6 +126,34 @@ export function ArchivePage({ view, lang, busy, request, open, pick, setup }: Pr
       if (mounted.current) setError(err instanceof Error ? err.message : String(err));
     } finally {
       if (mounted.current) setWriting(false);
+    }
+  }
+  async function remove(entry: ShelfEntry) {
+    if (disabled || entry.kind === 'script') return;
+    const project = entry.kind === 'current';
+    if (
+      !window.confirm(
+        project
+          ? `从档案中删除项目「${entry.name}」及其快照/回执？\n本地剧本、图片和视频文件不会删除。`
+          : '删除这条历史快照？当前工程不会受影响。'
+      )
+    )
+      return;
+    if (project && !window.confirm('删除项目档案后，面板中的该项目状态也会被清除。再次确认？')) return;
+    setDeleting(entry.id);
+    setError('');
+    setMessage('');
+    try {
+      await request({ action: 'delete', kind: entry.kind, id: entry.id });
+      if (project && entry.root === view.workspaceRoot) await refresh();
+      if (!mounted.current) return;
+      setTarget(undefined);
+      setVersion((v) => v + 1);
+      setMessage(project ? `已删除项目档案：${entry.name}` : '已删除历史快照');
+    } catch (err) {
+      if (mounted.current) setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (mounted.current) setDeleting('');
     }
   }
   const total = list?.total ?? 0;
@@ -422,6 +452,11 @@ export function ArchivePage({ view, lang, busy, request, open, pick, setup }: Pr
                 {e.kind === 'current' && (
                   <button type="button" className="jx-btn jx-btn-primary" disabled={disabled} onClick={() => open(e)}>
                     {t('继续制作', 'Continue')}
+                  </button>
+                )}
+                {(e.kind === 'current' || e.kind === 'snapshot') && (
+                  <button type="button" className="jx-btn" disabled={disabled} onClick={() => remove(e)}>
+                    {e.kind === 'current' ? t('删除项目', 'Delete project') : t('删除快照', 'Delete snapshot')}
                   </button>
                 )}
               </div>

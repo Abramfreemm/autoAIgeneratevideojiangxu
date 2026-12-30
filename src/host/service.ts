@@ -134,6 +134,9 @@ export class StudioService {
   assetUploadProgress(...args: Args<AssetService['assetUploadProgress']>): Result<AssetService['assetUploadProgress']> {
     return this.assets.assetUploadProgress(...args);
   }
+  clearCloudProject(...args: Args<AssetService['clearCloudProject']>): Result<AssetService['clearCloudProject']> {
+    return this.assets.clearCloudProject(...args);
+  }
   renameAndUploadAssets(
     ...args: Args<AssetService['renameAndUploadAssets']>
   ): Result<AssetService['renameAndUploadAssets']> {

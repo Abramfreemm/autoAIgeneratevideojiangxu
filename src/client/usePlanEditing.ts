@@ -379,6 +379,29 @@ export function usePlanEditing({
     }
   };
 
+  const handleClearCloud = async () => {
+    const project = view?.selectedProject ?? plan?.selectedProject;
+    if (!project || busy || dirty) return;
+    if (
+      !window.confirm(
+        `将删除灵矩项目 #${project.id} ${project.name} 中的人物、场景、物品和参考图资产，并清空本面板当前工程状态。\n本地剧本、图片和视频文件不会删除。是否继续？`
+      )
+    )
+      return;
+    if (!window.confirm('此操作不可恢复。再次确认清理云端资产并重置面板？')) return;
+    const result = (await invoke('clear_cloud_project', { projectId: project.id })) as {
+      deleted: number;
+      byKind: Record<string, number>;
+    };
+    setProposal(undefined);
+    resetProduction();
+    setActiveIdx(0);
+    setDraftText('');
+    await refresh();
+    setPage('setup');
+    setMessage(`已清理云端资产 ${result.deleted} 项，面板已恢复为等待新项目状态`);
+  };
+
   const clearProposal = React.useCallback(() => setProposal(undefined), []);
 
   return {
@@ -388,6 +411,7 @@ export function usePlanEditing({
     clearProposal,
     handleBuild,
     handleRefresh,
+    handleClearCloud,
     handleBindRef,
     handleAutoFillBlocked,
     handleExtra,

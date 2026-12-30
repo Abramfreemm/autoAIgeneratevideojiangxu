@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { saveCheckpoint, storeScript } from './archive.ts';
@@ -145,6 +145,21 @@ export class StudioRepository {
     const write = this.writeChain.then(publish, publish);
     this.writeChain = write.catch(() => {});
     await write;
+  }
+
+  /** Clear the current project/plan and local job state; archived snapshots and local media stay untouched. */
+  async resetWorkspaceState(): Promise<void> {
+    await this.ensureLoaded();
+    this.memoryJobs.clear();
+    this.memoryTails.clear();
+    await this.atomicWriteImpl(this.statePath(), {
+      schemaVersion: 1,
+      options: {},
+      plan: null,
+      updatedAt: Date.now()
+    });
+    await rm(this.jobsPath(), { force: true });
+    await rm(this.tailsPath(), { force: true });
   }
 
   private async atomicWrite(filePath: string, value: unknown): Promise<void> {

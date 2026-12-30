@@ -1,4 +1,4 @@
-import { lstat, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { gzip, gunzip } from 'node:zlib';
@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { assertCondition } from '../shared/errors.ts';
 import { sha256Hex } from '../shared/crypto.ts';
 import { extractScriptLinesFromBuffer } from '../blocking/docx.ts';
-import type { ShelfEntry, ShelfPage, ShelfQuery, ShelfRow } from '../shared/archive.ts';
+import type { ShelfEntry, ShelfKind, ShelfPage, ShelfQuery, ShelfRow } from '../shared/archive.ts';
 import type { ProjectPlan, VideoJobRecord } from '../shared/types.ts';
 import type { StoredWorkspaceState } from './repository.ts';
 
@@ -344,4 +344,60 @@ export async function queryShelf(dataDir: string, args: ShelfQuery, allow: Libra
   items.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
   const entries = items.slice(offset, offset + 18);
   return { total: items.length, entries, offset, more: offset + entries.length < items.length, unreadable };
+}
+
+/** Delete one snapshot/script archive file or a whole project record. Local media is never touched. */
+export async function deleteShelfEntry(
+  dataDir: string,
+  id: string,
+  allow: LibraryAccess
+): Promise<{ id: string; kind: ShelfKind; root?: string }> {
+  assertCondition(HASH.test(id), 'INVALID_INPUT', '请提供有效的存档编号');
+  const parent = join(dataDir, 'workspaces');
+  let dirs;
+  try {
+    await plainDirectory(parent);
+    dirs = await readdir(parent, { withFileTypes: true });
+  } catch (err) {
+    if (!missing(err)) throw err;
+    dirs = [] as import('node:fs').Dirent[];
+  }
+  for (const entry of dirs) {
+    if (!entry.isDirectory() || !WORKSPACE.test(entry.name)) continue;
+    const base = join(parent, entry.name);
+    try {
+      const current = await active(base, entry.name, allow);
+      if (current?.meta.id === id) {
+        await rm(base, { recursive: true, force: true });
+        return { id, kind: 'current', root: current.meta.root };
+      }
+    } catch (err) {
+      if (!missing(err)) {
+        /* try archived files below */
+      }
+    }
+    const dir = directory(base);
+    try {
+      await plainDirectory(dir);
+      const metaPath = join(dir, id + '.json');
+      const meta = JSON.parse((await bounded(metaPath, 65536)).toString()) as RecordMeta;
+      assertCondition(
+        meta.id === id &&
+          matchesRoot(meta.root, entry.name) &&
+          ['snapshot', 'script'].includes(meta.kind) &&
+          HASH.test(meta.fileHash) &&
+          allow(meta.owner, meta.projectId),
+        'SCOPE_CHANGED',
+        '此档案归属或内容已变化，不能删除'
+      );
+      await rm(metaPath, { force: true });
+      await rm(join(dir, id + '.gz'), { force: true });
+      return { id, kind: meta.kind };
+    } catch (err) {
+      if (!missing(err) && (err as { code?: string }).code !== 'INVALID_INPUT') {
+        /* continue scanning other workspaces */
+      }
+    }
+  }
+  assertCondition(false, 'INVALID_INPUT', '未找到可删除的档案');
 }

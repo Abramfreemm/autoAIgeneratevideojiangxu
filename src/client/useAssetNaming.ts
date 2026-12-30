@@ -66,7 +66,7 @@ export function useAssetNaming({
     setNamingResult(null);
     setNamingProgress(null);
     stopProgressPolling();
-  }, [view?.workspaceRoot, script, stopProgressPolling]);
+  }, [view?.workspaceRoot, view?.selectedProject?.id, script, stopProgressPolling]);
 
   const previewAssetNaming = async () => {
     if (!view?.workspaceRoot) {

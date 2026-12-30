@@ -4,7 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 
 import { assertCondition } from '../shared/errors.ts';
 
-import { queryShelf, singleEntry, SCRIPT_MAX } from '../storage/archive.ts';
+import { deleteShelfEntry, queryShelf, singleEntry, SCRIPT_MAX } from '../storage/archive.ts';
 import type { ShelfQuery, ShelfPage } from '../shared/archive.ts';
 
 import { assertPathInsideWorkspace, listWorkspaceScripts } from '../core/planner.ts';
@@ -17,7 +17,11 @@ export class ArchiveService {
   }
 
   async archive(sessionId: string, args: ShelfQuery): Promise<ShelfPage> {
-    assertCondition(['list', 'read', 'save', 'store'].includes(args.action), 'INVALID_INPUT', '未知的工程库操作');
+    assertCondition(
+      ['list', 'read', 'save', 'store', 'delete'].includes(args.action),
+      'INVALID_INPUT',
+      '未知的工程库操作'
+    );
     const connection = await this.core.authBridge.connectionState();
     const allow = (owner: string, id?: number) =>
       id === undefined
@@ -29,6 +33,13 @@ export class ArchiveService {
             owner === this.core.ownerScopeFor(connection, id)
           );
     if (args.action === 'list' || args.action === 'read') return queryShelf(this.core.dataDir, args, allow);
+    if (args.action === 'delete') {
+      const id = args.id;
+      assertCondition(typeof id === 'string', 'INVALID_INPUT', '请选择要删除的档案');
+      const deleted = await deleteShelfEntry(this.core.dataDir, id, allow);
+      if (deleted.kind === 'current' && deleted.root) this.core.forgetRepository(deleted.root);
+      return { entries: [], total: 0, offset: 0, more: false, unreadable: 0, deleted };
+    }
     const root = await this.core.resolveWorkspaceRoot(sessionId, args.workspaceDir);
     return this.core.withLock(root, async () => {
       const repo = await this.core.repositoryFor(root);

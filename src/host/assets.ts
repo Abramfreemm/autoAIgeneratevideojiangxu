@@ -141,6 +141,51 @@ export class AssetService {
     );
   }
 
+  /** Delete every asset-library entry of the current project, then clear the local panel state. */
+  async clearCloudProject(
+    sessionId: string,
+    args: { projectId?: number; workspaceDir?: string }
+  ): Promise<{ projectId: number; deleted: number; byKind: Record<string, number> }> {
+    const workspaceRoot = await this.core.resolveWorkspaceRoot(sessionId, args.workspaceDir);
+    const repo = await this.core.repositoryFor(workspaceRoot);
+    const stored = await this.core.ownedState(repo, workspaceRoot);
+    const { client, connection } = await this.core.buildClient({ requireAuth: true });
+    assertCondition(
+      client && connection.status === 'connected',
+      'LOGIN_REQUIRED',
+      connection.message || '请先登录灵矩账号'
+    );
+    const projectId = args.projectId ?? stored.selectedProject?.id ?? stored.plan?.selectedProject?.id;
+    assertCondition(
+      Boolean(projectId && Number.isSafeInteger(projectId) && projectId > 0),
+      'INVALID_INPUT',
+      '请先选择要清理的灵矩项目'
+    );
+    const boundProject = stored.selectedProject?.id ?? stored.plan?.selectedProject?.id;
+    assertCondition(!boundProject || boundProject === projectId, 'SCOPE_CHANGED', '目标与当前绑定项目不同，已停止清理');
+    if (stored.plan?.selectedProject) {
+      assertCondition(
+        this.core.ownerScopeFor(connection, projectId!) === stored.plan.ownerScope,
+        'SCOPE_CHANGED',
+        '账号或项目已切换，已停止清理'
+      );
+    }
+    const byKind: Record<string, number> = {};
+    let deleted = 0;
+    for (const kind of ['character', 'scene', 'item', 'reference'] as const) {
+      const rows = await client!.listAssetTasks(kind, projectId!);
+      const count = await client!.deleteAssetTasks(projectId!, rows.map((row) => String(row.id ?? '')).filter(Boolean));
+      byKind[kind] = count;
+      deleted += count;
+    }
+    await repo.resetWorkspaceState();
+    this.core.forgetRepository(workspaceRoot);
+    this.core.quotesBySession.delete(sessionId);
+    this.uploadProgress.delete(workspaceRoot);
+    this.core.say(workspaceRoot, `已清理云端资产 ${deleted} 项，面板已恢复为等待新项目状态`);
+    return { projectId: projectId!, deleted, byKind };
+  }
+
   async renameAndUploadAssets(
     sessionId: string,
     args: { script: string; digest: string; projectId?: number; workspaceDir?: string }

@@ -59,7 +59,9 @@ test('入参校验：批处理、上传、归档和素材操作不接受错误�
     parseActionArgs('direct_shots', { revision: 'r1', rows: [{ id: '1-1', direction: '新稿', other: 1 }] }).rows,
     [{ id: '1-1', direction: '新稿' }]
   );
-  rejects('archive', { action: 'delete' }, /archive\.action/);
+  assert.equal(parseActionArgs('archive', { action: 'delete', id: 'a'.repeat(64) }).action, 'delete');
+  rejects('clear_cloud_project', { projectId: 0 }, /projectId/);
+  assert.equal(parseActionArgs('clear_cloud_project', { projectId: 9625 }).projectId, 9625);
   rejects('archive', { action: 'list', offset: -1 }, /offset/);
   rejects('upload_assets_from_folder', { folderPath: '资产', defaultKind: 'video' }, /defaultKind/);
   rejects('upload_assets_from_folder', { defaultKind: 'scene' }, /folderPath/);

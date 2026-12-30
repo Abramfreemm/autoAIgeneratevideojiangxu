@@ -101,6 +101,9 @@ function makeProps(overrides: Partial<SetupSectionProps> = {}) {
     handleRefresh: async () => {
       rec('handleRefresh')();
     },
+    handleClearCloud: async () => {
+      rec('handleClearCloud')();
+    },
     refresh: async () => {
       rec('refresh')();
       return undefined;

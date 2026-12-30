@@ -64,6 +64,7 @@ export interface SetupSectionProps {
   handleUseOutputDir: () => Promise<void>;
   inspect: () => Promise<void>;
   handleRefresh: (adopt?: boolean) => Promise<void>;
+  handleClearCloud: () => Promise<void>;
   refresh: (targetPath?: string) => Promise<unknown>;
   setScript: React.Dispatch<React.SetStateAction<string>>;
   setMode: React.Dispatch<React.SetStateAction<'workbench' | 'flexible'>>;
@@ -108,6 +109,7 @@ export function SetupSection(props: SetupSectionProps) {
     handlePickOutputDir,
     handleQueryProjects,
     handleRefresh,
+    handleClearCloud,
     handleSelectProject,
     handleUseOutputDir,
     historical,
@@ -793,7 +795,17 @@ export function SetupSection(props: SetupSectionProps) {
                 : null
             )
           : null,
-        plan ? h('div', { className: 'jx-warn' }, '当前已有编排：改名后请重新生成分镜与站位。') : null
+        plan ? h('div', { className: 'jx-warn' }, '当前已有编排：改名后请重新生成分镜与站位。') : null,
+        h(
+          'div',
+          { className: 'jx-note jx-warn jx-clear-cloud' },
+          h(
+            'div',
+            { className: 'jx-muted' },
+            '清理云端会删除当前项目的人物、场景、物品和参考图资产，并清空面板当前工程状态；本地文件不会删除。'
+          ),
+          action('清理云端并重置面板', () => runAction(handleClearCloud()), busy || dirty || !view.selectedProject)
+        )
       ),
       h(
         'button',

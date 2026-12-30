@@ -26,6 +26,7 @@ const ALLOWED_ACTIONS = new Set([
   'preview_local_image',
   'preview_asset_naming',
   'asset_upload_progress',
+  'clear_cloud_project',
   'rename_upload_assets',
   'upload_assets_from_folder',
   'pick_folder',
@@ -164,6 +165,9 @@ export function registerStudioRpc(ctx: ConnectionFetchRegistry, service: StudioS
             break;
           case 'asset_upload_progress':
             value = await service.assetUploadProgress(sessionId, parseActionArgs('asset_upload_progress', args));
+            break;
+          case 'clear_cloud_project':
+            value = await service.clearCloudProject(sessionId, parseActionArgs('clear_cloud_project', args));
             break;
           case 'rename_upload_assets':
             value = await service.renameAndUploadAssets(sessionId, parseActionArgs('rename_upload_assets', args));

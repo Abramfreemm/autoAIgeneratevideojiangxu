@@ -38,6 +38,7 @@ export interface ActionArgs {
   preview_local_image: Second<'previewLocalImage'>;
   preview_asset_naming: Second<'previewAssetNaming'>;
   asset_upload_progress: Second<'assetUploadProgress'>;
+  clear_cloud_project: Second<'clearCloudProject'>;
   rename_upload_assets: Second<'renameAndUploadAssets'>;
   upload_assets_from_folder: Second<'uploadAssetFolder'>;
   upload_single_asset: Second<'uploadSingleAsset'>;
@@ -161,7 +162,7 @@ const SPECS: Record<ActionName, ObjectSpec> = {
   home: {},
   view: { workspaceDir: workspace() },
   archive: {
-    action: { type: 'enum', values: ['list', 'read', 'save', 'store'], required: true },
+    action: { type: 'enum', values: ['list', 'read', 'save', 'store', 'delete'], required: true },
     kind: { type: 'enum', values: ['current', 'snapshot', 'script'] },
     script: str(),
     workspaceDir: workspace(),
@@ -274,6 +275,7 @@ const SPECS: Record<ActionName, ObjectSpec> = {
   preview_local_image: { localPath: str({ required: true, nonEmpty: true }), workspaceDir: workspace() },
   preview_asset_naming: { script: str(), workspaceDir: workspace() },
   asset_upload_progress: { workspaceDir: workspace() },
+  clear_cloud_project: { projectId: int({ min: 1 }), workspaceDir: workspace() },
   rename_upload_assets: {
     script: str({ required: true, nonEmpty: true }),
     digest: str({ required: true, nonEmpty: true }),

@@ -19,7 +19,7 @@ export interface ShelfEntry {
   bytes?: number;
 }
 export interface ShelfQuery {
-  action: 'list' | 'read' | 'save' | 'store';
+  action: 'list' | 'read' | 'save' | 'store' | 'delete';
   workspaceDir?: string;
   id?: string;
   script?: string;
@@ -45,4 +45,5 @@ export interface ShelfPage {
   rows?: ShelfRow[];
   more: boolean;
   unreadable: number;
+  deleted?: { id: string; kind: ShelfKind };
 }

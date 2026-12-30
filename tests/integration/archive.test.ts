@@ -324,3 +324,16 @@ test('工程库可跨目录查找、分页，返回快照中不包含路径凭�
   assert.equal((await archive({ action: 'read', id: snap.entries[0]!.id })).rows?.[0]?.id, '1-1');
   assert.ok((await archive({ action: 'list', kind: 'current' })).entries.every((e) => e.root === root));
 });
+
+test('档案删除：可删除单个快照和整个项目记录，本地剧本仍保留', async (t) => {
+  const { root, archive, service, script } = await fixture(t);
+  const plan = await service.buildPlan('s', { script });
+  const snapshot = await archive({ action: 'save', revision: plan.revision });
+  await archive({ action: 'delete', id: snapshot.entries[0]!.id });
+  assert.equal((await archive({ action: 'list', kind: 'snapshot' })).total, 0);
+  const current = (await archive({ action: 'list', kind: 'current' })).entries.find((entry) => entry.root === root);
+  assert.ok(current);
+  await archive({ action: 'delete', id: current.id });
+  assert.equal((await archive({ action: 'list', kind: 'current' })).total, 0);
+  assert.ok((await readFile(join(root, script))).length > 0);
+});

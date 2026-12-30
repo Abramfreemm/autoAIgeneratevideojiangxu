@@ -85,6 +85,11 @@ export class StudioCore {
     return repo;
   }
 
+  forgetRepository(workspaceRoot: string): void {
+    const key = process.platform === 'win32' ? workspaceRoot.toLowerCase() : workspaceRoot;
+    this.repositories.delete(key);
+  }
+
   async ownedState(repo: StudioRepository, root: string) {
     const state = await repo.readWorkspaceState();
     const plan = state.plan;
