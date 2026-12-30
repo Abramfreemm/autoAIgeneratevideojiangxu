@@ -7,6 +7,7 @@ import { PlanCompare } from './PlanCompare.tsx';
 import type { Translate } from './translations.ts';
 import { templatePace, templateSegmentCap } from '../core/rhythm.ts';
 import type { AssetNamingReport } from '../core/asset-naming.ts';
+import type { AssetUploadProgress } from '../lingju/assets.ts';
 import type { RenameUploadResult } from './useAssetNaming.ts';
 
 export interface PlanProposal {
@@ -45,6 +46,7 @@ export interface SetupSectionProps {
   naming: {
     namingReport: AssetNamingReport | null;
     namingResult: RenameUploadResult | null;
+    namingProgress: AssetUploadProgress | null;
     previewAssetNaming: () => Promise<void>;
     applyAssetNaming: () => Promise<void>;
   };
@@ -142,7 +144,7 @@ export function SetupSection(props: SetupSectionProps) {
     setSnippetStrategy,
     setTemplateId
   } = props;
-  const { namingReport, namingResult, previewAssetNaming, applyAssetNaming } = naming;
+  const { namingReport, namingResult, namingProgress, previewAssetNaming, applyAssetNaming } = naming;
   const pace = templatePace(currentTemplate);
   const segmentCap = templateSegmentCap(currentTemplate);
   const [projectPage, setProjectPage] = React.useState(0);
@@ -740,6 +742,22 @@ export function SetupSection(props: SetupSectionProps) {
                     )
                   )
                 : h('div', { className: 'jx-warn' }, '请先在上方项目列表选择目标灵矩项目，再执行改名并上传。')
+            )
+          : null,
+        namingProgress
+          ? h(
+              'div',
+              { className: 'jx-progress-block' },
+              h('div', { className: 'jx-muted' }, namingProgress.message || '准备上传…'),
+              h('progress', {
+                max: Math.max(1, namingProgress.itemTotal),
+                value: Math.min(namingProgress.itemTotal || 1, namingProgress.itemIndex)
+              }),
+              h(
+                'div',
+                { className: 'jx-muted' },
+                `文件夹 ${namingProgress.folderIndex}/${namingProgress.folderCount} · 文件 ${namingProgress.itemIndex}/${namingProgress.itemTotal} · 成功 ${namingProgress.uploaded} · 跳过 ${namingProgress.skipped} · 失败 ${namingProgress.failed}${namingProgress.active ? ' · 进行中' : ' · 已结束'}`
+              )
             )
           : null,
         namingResult

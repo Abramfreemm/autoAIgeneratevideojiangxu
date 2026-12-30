@@ -1,8 +1,10 @@
 import * as React from 'react';
 import type { AssetNamingReport } from '../core/asset-naming.ts';
+import type { AssetUploadProgress } from '../lingju/assets.ts';
 import type { StudioViewSnapshot } from '../shared/types.ts';
 
 type Invoke = (action: string, args?: Record<string, unknown>) => Promise<unknown>;
+type Call = (payload: { action: string; args?: Record<string, unknown> }) => Promise<unknown>;
 
 export interface RenameUploadResult {
   report: AssetNamingReport;
@@ -17,6 +19,7 @@ export interface RenameUploadResult {
 
 export interface UseAssetNamingOptions {
   invoke: Invoke;
+  call: Call;
   view: StudioViewSnapshot | null;
   script: string;
   historical: boolean;
@@ -28,6 +31,7 @@ export interface UseAssetNamingOptions {
 /** Preview and apply the script-driven asset naming rules, then upload the folders. */
 export function useAssetNaming({
   invoke,
+  call,
   view,
   script,
   historical,
@@ -37,10 +41,32 @@ export function useAssetNaming({
 }: UseAssetNamingOptions) {
   const [namingReport, setNamingReport] = React.useState<AssetNamingReport | null>(null);
   const [namingResult, setNamingResult] = React.useState<RenameUploadResult | null>(null);
+  const [namingProgress, setNamingProgress] = React.useState<AssetUploadProgress | null>(null);
+  const progressTimer = React.useRef<number | null>(null);
+  const stopProgressPolling = React.useCallback(() => {
+    if (progressTimer.current !== null) {
+      window.clearInterval(progressTimer.current);
+      progressTimer.current = null;
+    }
+  }, []);
+  const pollProgress = React.useCallback(
+    async (workspaceRoot: string) => {
+      try {
+        const next = await call({ action: 'asset_upload_progress', args: { workspaceDir: workspaceRoot } });
+        setNamingProgress(next as AssetUploadProgress);
+      } catch {
+        /* transient poll error: the next tick retries */
+      }
+    },
+    [call]
+  );
+  React.useEffect(() => () => stopProgressPolling(), [stopProgressPolling]);
   React.useEffect(() => {
     setNamingReport(null);
     setNamingResult(null);
-  }, [view?.workspaceRoot, script]);
+    setNamingProgress(null);
+    stopProgressPolling();
+  }, [view?.workspaceRoot, script, stopProgressPolling]);
 
   const previewAssetNaming = async () => {
     if (!view?.workspaceRoot) {
@@ -78,11 +104,46 @@ export function useAssetNaming({
       )
     )
       return;
-    const result = (await invoke('rename_upload_assets', {
-      script: namingReport.scriptName,
-      digest: namingReport.digest,
-      projectId: view.selectedProject.id
-    })) as RenameUploadResult;
+    const workspaceRoot = view.workspaceRoot;
+    stopProgressPolling();
+    void pollProgress(workspaceRoot);
+    progressTimer.current = window.setInterval(() => void pollProgress(workspaceRoot), 500);
+    let result: RenameUploadResult;
+    try {
+      result = (await invoke('rename_upload_assets', {
+        script: namingReport.scriptName,
+        digest: namingReport.digest,
+        projectId: view.selectedProject.id
+      })) as RenameUploadResult;
+    } catch (err) {
+      setNamingProgress({
+        active: false,
+        phase: 'error',
+        message: `资产上传失败：${err instanceof Error ? err.message : String(err)}`,
+        folderIndex: 0,
+        folderCount: 0,
+        itemIndex: 0,
+        itemTotal: 0,
+        uploaded: 0,
+        skipped: 0,
+        failed: 0
+      });
+      throw err;
+    } finally {
+      stopProgressPolling();
+    }
+    setNamingProgress({
+      active: false,
+      phase: 'done',
+      message: `资产命名上传完成：改名 ${result.renamed}，上传 ${result.uploaded}，跳过 ${result.skipped}，失败 ${result.failed}`,
+      folderIndex: 0,
+      folderCount: 0,
+      itemIndex: 0,
+      itemTotal: 0,
+      uploaded: result.uploaded,
+      skipped: result.skipped,
+      failed: result.failed
+    });
     setNamingReport(null);
     setNamingResult(result);
     setMessage(
@@ -94,6 +155,7 @@ export function useAssetNaming({
   return {
     namingReport,
     namingResult,
+    namingProgress,
     previewAssetNaming,
     applyAssetNaming
   };

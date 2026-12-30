@@ -17,11 +17,13 @@ import { sha256Hex } from '../shared/crypto.ts';
 import { LingjuUploader } from '../lingju/uploader.ts';
 
 import { scanDigest, scanAssetFolder, uploadAssetFolderToLingju, uploadSingleAssetToLingju } from '../lingju/assets.ts';
+import type { AssetUploadProgress } from '../lingju/assets.ts';
 
 import { assertPathInsideWorkspace, listWorkspaceScripts } from '../core/planner.ts';
 
 export class AssetService {
   private readonly core: StudioCore;
+  private readonly uploadProgress = new Map<string, AssetUploadProgress>();
 
   constructor(core: StudioCore) {
     this.core = core;
@@ -121,6 +123,24 @@ export class AssetService {
     return buildAssetNamingPlan(workspaceRoot, script!);
   }
 
+  async assetUploadProgress(sessionId: string, args: { workspaceDir?: string }): Promise<AssetUploadProgress> {
+    const workspaceRoot = await this.core.resolveWorkspaceRoot(sessionId, args.workspaceDir);
+    return (
+      this.uploadProgress.get(workspaceRoot) ?? {
+        active: false,
+        phase: 'idle',
+        message: '',
+        folderIndex: 0,
+        folderCount: 0,
+        itemIndex: 0,
+        itemTotal: 0,
+        uploaded: 0,
+        skipped: 0,
+        failed: 0
+      }
+    );
+  }
+
   async renameAndUploadAssets(
     sessionId: string,
     args: { script: string; digest: string; projectId?: number; workspaceDir?: string }
@@ -135,6 +155,23 @@ export class AssetService {
     failed: number;
   }> {
     const workspaceRoot = await this.core.resolveWorkspaceRoot(sessionId, args.workspaceDir);
+    const initialProgress: AssetUploadProgress = {
+      active: true,
+      phase: 'renaming',
+      message: '正在按剧本场次重命名本地资产',
+      folderIndex: 0,
+      folderCount: 0,
+      itemIndex: 0,
+      itemTotal: 0,
+      uploaded: 0,
+      skipped: 0,
+      failed: 0
+    };
+    this.uploadProgress.set(workspaceRoot, initialProgress);
+    const updateProgress = (patch: Partial<AssetUploadProgress>) => {
+      const current = this.uploadProgress.get(workspaceRoot) ?? initialProgress;
+      this.uploadProgress.set(workspaceRoot, { ...current, ...patch });
+    };
     const scripts = await listWorkspaceScripts(workspaceRoot);
     assertCondition(scripts.includes(args.script), 'INVALID_INPUT', '剧本不在当前工程根目录，请重新选择');
     const report = await buildAssetNamingPlan(workspaceRoot, args.script);
@@ -170,6 +207,7 @@ export class AssetService {
     }
 
     this.core.say(workspaceRoot, '正在按剧本场次重命名本地资产');
+    updateProgress({ phase: 'renaming', message: '正在按剧本场次重命名本地资产' });
     const applied = await applyAssetNamingPlan(workspaceRoot, report, rename);
     const logDir = join(workspaceRoot, '匠序', '资产命名');
     await mkdir(logDir, { recursive: true });
@@ -203,40 +241,96 @@ export class AssetService {
     const uploader = new LingjuUploader(client!, this.core.fetchImpl, this.core.cfg.extraMediaHosts ?? []);
     const uploads: Array<{ folder: string; total: number; uploaded: number; skipped: number; failed: number }> = [];
     const warnings = [...report.warnings];
-    for (const folder of folders) {
-      const folderPath = join(workspaceRoot, folder);
-      const folderInfo = await stat(folderPath).catch(() => undefined);
-      if (!folderInfo?.isDirectory()) continue;
-      this.core.say(workspaceRoot, `正在上传资产文件夹：${folder}`);
-      const result = await uploadAssetFolderToLingju({
-        client: client!,
-        uploader,
-        projectId: projectId!,
-        folderPath,
-        defaultKind: 'reference',
-        skipExisting: true,
-        dryRun: false,
-        verifyListed: true,
-        onProgress: (message) => this.core.say(workspaceRoot, message)
+    updateProgress({
+      phase: 'uploading',
+      message: folders.length ? `准备上传 ${folders.length} 个资产文件夹` : '没有需要上传的资产文件夹',
+      folderIndex: 0,
+      folderCount: folders.length,
+      itemIndex: 0,
+      itemTotal: 0
+    });
+    try {
+      for (const [folderIndex, folder] of folders.entries()) {
+        const folderPath = join(workspaceRoot, folder);
+        const folderInfo = await stat(folderPath).catch(() => undefined);
+        if (!folderInfo?.isDirectory()) continue;
+        this.core.say(workspaceRoot, `正在上传资产文件夹：${folder}`);
+        updateProgress({
+          phase: 'uploading',
+          message: `正在上传 ${folder}（${folderIndex + 1}/${folders.length}）`,
+          folder,
+          folderIndex: folderIndex + 1,
+          folderCount: folders.length,
+          itemIndex: 0,
+          itemTotal: 0
+        });
+        const result = await uploadAssetFolderToLingju({
+          client: client!,
+          uploader,
+          projectId: projectId!,
+          folderPath,
+          defaultKind: 'reference',
+          skipExisting: true,
+          dryRun: false,
+          verifyListed: true,
+          onProgress: (message) => this.core.say(workspaceRoot, message),
+          onProgressDetail: (detail) =>
+            updateProgress({
+              phase: 'uploading',
+              message: `上传 ${folder} · ${detail.index}/${detail.total} · ${detail.name}`,
+              folder,
+              folderIndex: folderIndex + 1,
+              folderCount: folders.length,
+              itemIndex: detail.index,
+              itemTotal: detail.total
+            })
+        });
+        const current = this.uploadProgress.get(workspaceRoot) ?? initialProgress;
+        updateProgress({
+          uploaded: current.uploaded + result.uploaded,
+          skipped: current.skipped + result.skipped,
+          failed: current.failed + result.failed,
+          itemIndex: result.total,
+          itemTotal: result.total,
+          message: `${folder} 上传完成：成功 ${result.uploaded}，跳过 ${result.skipped}，失败 ${result.failed}`
+        });
+        warnings.push(...result.warnings);
+        uploads.push({
+          folder,
+          total: result.total,
+          uploaded: result.uploaded,
+          skipped: result.skipped,
+          failed: result.failed
+        });
+      }
+    } catch (err) {
+      updateProgress({
+        active: false,
+        phase: 'error',
+        message: `资产上传失败：${err instanceof Error ? err.message : String(err)}`
       });
-      warnings.push(...result.warnings);
-      uploads.push({
-        folder,
-        total: result.total,
-        uploaded: result.uploaded,
-        skipped: result.skipped,
-        failed: result.failed
-      });
+      throw err;
     }
+    const uploaded = uploads.reduce((sum, item) => sum + item.uploaded, 0);
+    const skipped = uploads.reduce((sum, item) => sum + item.skipped, 0);
+    const failed = uploads.reduce((sum, item) => sum + item.failed, 0);
+    updateProgress({
+      active: false,
+      phase: 'done',
+      message: `资产命名上传完成：改名 ${applied.renamed}，上传 ${uploaded}，跳过 ${skipped}，失败 ${failed}`,
+      uploaded,
+      skipped,
+      failed
+    });
     return {
       report,
       renamed: applied.renamed,
       logPath: logRel,
       uploads,
       warnings: [...new Set(warnings)],
-      uploaded: uploads.reduce((sum, item) => sum + item.uploaded, 0),
-      skipped: uploads.reduce((sum, item) => sum + item.skipped, 0),
-      failed: uploads.reduce((sum, item) => sum + item.failed, 0)
+      uploaded,
+      skipped,
+      failed
     };
   }
 

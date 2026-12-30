@@ -260,5 +260,6 @@ test('编排编辑 hook：脏状态与旧后端阻止编排，刷新图库也先
   assert.equal(call.args.previewOnly, false);
   assert.equal(call.args.expectedProposal, 'r3');
   assert.equal(h.refreshCount(), 1);
+  assert.equal(h.pages.at(-1), 'board', 'adopting refreshed assets must land on the shot table');
   await act(async () => root4.unmount());
 });

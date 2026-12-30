@@ -64,6 +64,7 @@ function makeProps(overrides: Partial<SetupSectionProps> = {}) {
     naming: {
       namingReport: null,
       namingResult: null,
+      namingProgress: null,
       previewAssetNaming: async () => undefined,
       applyAssetNaming: async () => undefined
     },

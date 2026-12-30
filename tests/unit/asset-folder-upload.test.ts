@@ -135,12 +135,14 @@ test('uploadAssetFolderToLingju uploads, classifies, and skips existing same-nam
       }
     };
 
+    const progress: Array<{ index: number; total: number; name: string }> = [];
     const report = await uploadAssetFolderToLingju({
       client: fakeClient,
       uploader: fakeUploader,
       projectId: 9625,
       folderPath: dir,
-      verifyListed: false
+      verifyListed: false,
+      onProgressDetail: (item) => progress.push({ index: item.index, total: item.total, name: item.name })
     });
     assert.equal(report.total, 2);
     assert.equal(report.skipped, 1);
@@ -149,6 +151,13 @@ test('uploadAssetFolderToLingju uploads, classifies, and skips existing same-nam
     assert.equal(submitted.length, 1);
     assert.equal(submitted[0]!.kind, 'scene');
     assert.equal(submitted[0]!.name, '车站-夜');
+    assert.deepEqual(
+      progress.map((item) => [item.index, item.total]),
+      [
+        [1, 2],
+        [2, 2]
+      ]
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

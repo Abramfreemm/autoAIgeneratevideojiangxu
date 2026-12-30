@@ -54,6 +54,20 @@ export interface AssetUploadReport {
   items: AssetUploadItemResult[];
 }
 
+export interface AssetUploadProgress {
+  active: boolean;
+  phase: 'idle' | 'renaming' | 'uploading' | 'done' | 'error';
+  message: string;
+  folder?: string;
+  folderIndex: number;
+  folderCount: number;
+  itemIndex: number;
+  itemTotal: number;
+  uploaded: number;
+  skipped: number;
+  failed: number;
+}
+
 function normalizeSegment(seg: string): string {
   return seg.trim().toLowerCase();
 }
@@ -363,6 +377,7 @@ export interface UploadAssetFolderOptions {
   verifyTimeoutMs?: number;
   verifyIntervalMs?: number;
   onProgress?: (message: string) => void;
+  onProgressDetail?: (progress: { index: number; total: number; kind: AssetKind; name: string }) => void;
   signal?: AbortSignal;
 }
 
@@ -452,6 +467,7 @@ export async function uploadAssetFolderToLingju(opts: UploadAssetFolderOptions):
     const item = items[i]!;
     opts.signal?.throwIfAborted();
     opts.onProgress?.(`上传资产 ${i + 1}/${items.length} · ${item.kind} · ${item.name}`);
+    opts.onProgressDetail?.({ index: i + 1, total: items.length, kind: item.kind, name: item.name });
 
     if (opts.skipExisting !== false && existingNamesByKind.get(item.kind)?.has(item.name)) {
       item.status = 'skipped';

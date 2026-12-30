@@ -369,7 +369,14 @@ export function usePlanEditing({
     } catch {
       return;
     }
-    await refresh();
+    const snapshot = await refresh();
+    if (snapshot) {
+      resetProduction();
+      setActiveIdx(0);
+      setDraftText('');
+      setPage(pageAfterPlanAdopted());
+      panelRef.current?.scrollTo(0, 0);
+    }
   };
 
   const clearProposal = React.useCallback(() => setProposal(undefined), []);

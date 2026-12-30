@@ -73,15 +73,6 @@ const SUB_SHOT_RULES = [
   '- 运镜只允许一种：固定 / 极慢推 / 轻微跟，同一镜头内禁止多重运镜。'
 ];
 
-/** Pace rules used only by the domestic realistic-human template v4+. */
-export const CN_RHYTHM_PROMPT_RULES = [
-  `【节奏硬性规则｜自然对白优先；以下“单镜”指本段生成视频内部的小镜头，整段时长按本段原文约 ${CN_TARGET} 字/秒自动计算】`,
-  `- 中文对白、旁白及 OS/VO 语速：每秒 8–13 个汉字，常态约 ${CN_TARGET} 个字/秒；13 字/秒是上限，不是目标。按标点和语义自然换气、停顿，情绪重时放慢。`,
-  '- 单句台词尽量控制在 12 字以内，最长不超过 18 字；长台词可以跨镜头连续说完，严禁改写、删减、吞字、连读或为了赶切点提速。',
-  ...SUB_SHOT_RULES,
-  '用动作、表情和反应镜头保持画面节奏；自然发音、清晰吐字，情绪重时放慢，禁播音腔机器朗读。'
-].join('\n');
-
 /** Legacy 12 chars/second rule block; retained for overseas template v3. */
 export const RHYTHM_PROMPT_RULES = [
   '【节奏硬性规则｜优先保证信息密度高、不拖沓；以下“单镜”指本段生成视频内部的小镜头，整段时长由本段原文按约 12 字/秒自动计算】',

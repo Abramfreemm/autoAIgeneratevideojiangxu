@@ -131,6 +131,9 @@ export class StudioService {
   previewAssetNaming(...args: Args<AssetService['previewAssetNaming']>): Result<AssetService['previewAssetNaming']> {
     return this.assets.previewAssetNaming(...args);
   }
+  assetUploadProgress(...args: Args<AssetService['assetUploadProgress']>): Result<AssetService['assetUploadProgress']> {
+    return this.assets.assetUploadProgress(...args);
+  }
   renameAndUploadAssets(
     ...args: Args<AssetService['renameAndUploadAssets']>
   ): Result<AssetService['renameAndUploadAssets']> {

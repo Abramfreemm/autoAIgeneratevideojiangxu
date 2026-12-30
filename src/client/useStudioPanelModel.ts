@@ -161,6 +161,7 @@ export function useStudioPanelModel(input: StudioPanelModelInput) {
   const { setAssetReport } = assetUploads;
   const assetNaming = useAssetNaming({
     invoke,
+    call: call as unknown as Parameters<typeof useAssetNaming>[0]['call'],
     view,
     script,
     historical,
