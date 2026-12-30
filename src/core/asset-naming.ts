@@ -494,6 +494,22 @@ export async function buildAssetNamingPlan(workspaceRoot: string, scriptName: st
   };
 }
 
+/**
+ * Matching-time recovery for files already renamed by the earlier `※` run.
+ * The file name stays as-is; the catalog uses the old exact scopes from the
+ * latest mapping CSV so planning does not regress into ambiguous looks.
+ */
+export async function restoreLocalAssetLabels(workspaceRoot: string, assets: CatalogAsset[]): Promise<CatalogAsset[]> {
+  const restore = await readNamingRestoreMap(workspaceRoot);
+  if (!restore.size) return assets;
+  return assets.map((asset) => {
+    if (!asset.localPath || !asset.label.startsWith(ALL_SCENES_MARK)) return asset;
+    const oldStem = restore.get(asset.localPath);
+    if (!oldStem) return asset;
+    return { ...asset, label: oldStem, ...parseAssetLabel(oldStem, asset.kind) };
+  });
+}
+
 export interface RenameResult {
   renamed: number;
   mapping: Array<Pick<AssetNamingItem, 'relativePath' | 'newRelativePath' | 'kind' | 'sha256' | 'scenes'>>;

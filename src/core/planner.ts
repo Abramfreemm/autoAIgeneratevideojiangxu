@@ -16,6 +16,7 @@ import { sha256Hex } from '../shared/crypto.ts';
 import { assertCondition, JiangxuError } from '../shared/errors.ts';
 import { extractScriptLinesFromBuffer, runBlockingPreplan } from '../blocking/index.ts';
 import { matchAssetSlot, normalizePlaceKey, scanLocalAssets } from './asset-matcher.ts';
+import { restoreLocalAssetLabels } from './asset-naming.ts';
 import { segmentSceneWithDP } from './segmenter.ts';
 import { templatePace, templateSegmentCap } from './rhythm.ts';
 import { flashVariants, scopedItemNames, isFlashAsset } from './scope-label.ts';
@@ -99,7 +100,10 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
       );
     }
   }
-  const localAssets = ctx.localAssets ?? (await scanLocalAssets(workspaceRoot));
+  const localAssets = await restoreLocalAssetLabels(
+    workspaceRoot,
+    ctx.localAssets ?? (await scanLocalAssets(workspaceRoot))
+  );
   const cloudAssets = ctx.cloudAssets ?? [];
   const catalog: CatalogAsset[] = [...cloudAssets, ...localAssets];
 
