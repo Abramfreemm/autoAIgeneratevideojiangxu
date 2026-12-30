@@ -66,3 +66,34 @@ test('命名方案：保留旧场次范围与闪回编号，可两阶段改名',
   assert.equal((await readFile(join(root, '角色图/1-1（闪回2） 甲 · 旧衣.png'))).length, png.length);
   await assert.rejects(readFile(join(root, '角色图/1-1（闪回2）甲 · 旧衣.png')));
 });
+
+test('超长名称：本地保留完整场次，上传名用 ※ 短名', async (t) => {
+  const { root, put } = await workspace();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const longName = '甲 · 这是一件非常非常非常非常非常非常长的衣服状态';
+  await put(`角色图/${longName}.png`);
+  const report = await buildAssetNamingPlan(root, '命名测试.txt');
+  const item = report.items.find((entry) => entry.relativePath.includes(longName))!;
+  assert.ok(item.newName.startsWith('1-1！1-2 '));
+  assert.ok(Array.from(item.newName).length > 32);
+  assert.ok(item.uploadName.startsWith('※ '));
+  assert.ok(Array.from(item.uploadName).length <= 32);
+});
+
+test('从上次改名对照恢复被 ※ 省略的精确场次', async (t) => {
+  const { root, put } = await workspace();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await put('角色图/※ 甲 · 旧衣.png');
+  await mkdir(join(root, '匠序/资产命名'), { recursive: true });
+  await writeFile(
+    join(root, '匠序/资产命名/2026-12-30T09-00-00-000Z-资产命名对照.csv'),
+    [
+      '"原相对路径","新相对路径","类别","完整场次","SHA256"',
+      '"角色图/1-1！1-2 甲 · 旧衣.png","角色图/※ 甲 · 旧衣.png","character","1-1 1-2","x"'
+    ].join('\n'),
+    'utf8'
+  );
+  const report = await buildAssetNamingPlan(root, '命名测试.txt');
+  const item = report.items.find((entry) => entry.relativePath.includes('※ 甲 · 旧衣'))!;
+  assert.equal(item.newName, '1-1！1-2 甲 · 旧衣');
+});

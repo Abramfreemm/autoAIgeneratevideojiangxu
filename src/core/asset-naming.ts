@@ -1,5 +1,5 @@
-import { readFile, lstat } from 'node:fs/promises';
-import { dirname, extname, isAbsolute, join, relative } from 'node:path';
+import { readFile, lstat, readdir } from 'node:fs/promises';
+import { basename, dirname, extname, isAbsolute, join, relative } from 'node:path';
 import type { AssetKind, CatalogAsset } from '../shared/types.ts';
 import { sha256Hex } from '../shared/crypto.ts';
 import { extractScriptLinesFromBuffer, runBlockingPreplan } from '../blocking/index.ts';
@@ -29,6 +29,7 @@ export interface AssetNamingItem {
   kind: AssetKind;
   oldName: string;
   newName: string;
+  uploadName: string;
   scenes: string[];
   sceneLabel: string;
   sha256: string;
@@ -184,6 +185,48 @@ function commonValue(values: string[]): string | undefined {
   return unique.length === 1 ? unique[0] : undefined;
 }
 
+function parseCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i]!;
+    if (char === '"') {
+      if (quoted && line[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else quoted = !quoted;
+    } else if (char === ',' && !quoted) {
+      cells.push(cell);
+      cell = '';
+    } else cell += char;
+  }
+  cells.push(cell);
+  return cells;
+}
+
+/** Recover exact old scopes when a previous naming run replaced them with the ※ short name. */
+async function readNamingRestoreMap(workspaceRoot: string): Promise<Map<string, string>> {
+  const dir = join(workspaceRoot, '匠序', '资产命名');
+  let names: string[];
+  try {
+    names = (await readdir(dir)).filter((name) => name.endsWith('.csv')).sort();
+  } catch {
+    return new Map();
+  }
+  const latest = names.at(-1);
+  if (!latest) return new Map();
+  const csv = await readFile(join(dir, latest), 'utf8');
+  const restore = new Map<string, string>();
+  for (const line of csv.split(/\r?\n/).slice(1)) {
+    if (!line.trim()) continue;
+    const [oldPath, newPath] = parseCsvLine(line);
+    if (!oldPath || !newPath) continue;
+    restore.set(newPath, basename(oldPath, extname(oldPath)));
+  }
+  return restore;
+}
+
 export async function buildAssetNamingPlan(workspaceRoot: string, scriptName: string): Promise<AssetNamingReport> {
   const scriptAbs = safeScriptPath(workspaceRoot, scriptName);
   const scriptBytes = await readFile(scriptAbs);
@@ -193,15 +236,18 @@ export async function buildAssetNamingPlan(workspaceRoot: string, scriptName: st
   const scenes = mergeScenes(blocking.stages);
   const sceneOrder = new Map(scenes.map((scene, index) => [scene.id, index]));
   const assets = (await scanLocalAssets(workspaceRoot)).filter((asset) => asset.kind !== 'reference');
+  const restoreLabels = await readNamingRestoreMap(workspaceRoot);
 
   const items: AssetNamingItem[] = [];
   const warnings: string[] = [];
   for (const asset of assets) {
     const localPath = asset.localPath;
     if (!localPath) continue;
-    const parsed = parseAssetLabel(asset.label, asset.kind);
+    const restoredLabel = asset.label.startsWith(ALL_SCENES_MARK) ? restoreLabels.get(localPath) : undefined;
+    const labelForPlan = restoredLabel ?? asset.label;
+    const parsed = parseAssetLabel(labelForPlan, asset.kind);
     let { main, state } = splitMainAndState(parsed, asset.kind);
-    const scope = parseAssetScope(asset.label);
+    const scope = parseAssetScope(labelForPlan);
     let sceneIds: string[] = [];
     let prefix = '';
     let explicit = false;
@@ -221,6 +267,23 @@ export async function buildAssetNamingPlan(workspaceRoot: string, scriptName: st
       prefix = formatScenes(sceneIds, sceneOrder);
     }
     const warningsForItem: string[] = [];
+    if (asset.label.startsWith(ALL_SCENES_MARK) && !restoredLabel) {
+      warningsForItem.push('无法恢复 ※ 名称的原始场次，保留原名');
+      items.push({
+        relativePath: localPath,
+        newRelativePath: localPath,
+        kind: asset.kind,
+        oldName: asset.label,
+        newName: asset.label,
+        uploadName: asset.label,
+        scenes: [],
+        sceneLabel: '',
+        sha256: asset.digest ?? '',
+        status: 'skipped',
+        warnings: warningsForItem
+      });
+      continue;
+    }
     if (!explicit && prefix) {
       // Do not scope a name that the script also uses as a prefix of other
       // characters/places; scoping it would break the fuzzy match it had before.
@@ -243,6 +306,7 @@ export async function buildAssetNamingPlan(workspaceRoot: string, scriptName: st
           kind: asset.kind,
           oldName: asset.label,
           newName: asset.label,
+          uploadName: asset.label,
           scenes: sceneIds,
           sceneLabel: prefix,
           sha256: asset.digest ?? '',
@@ -260,6 +324,7 @@ export async function buildAssetNamingPlan(workspaceRoot: string, scriptName: st
         kind: asset.kind,
         oldName: asset.label,
         newName: asset.label,
+        uploadName: asset.label,
         scenes: [],
         sceneLabel: '',
         sha256: asset.digest ?? '',
@@ -279,6 +344,7 @@ export async function buildAssetNamingPlan(workspaceRoot: string, scriptName: st
           kind: asset.kind,
           oldName: asset.label,
           newName: asset.label,
+          uploadName: asset.label,
           scenes: sceneIds,
           sceneLabel: prefix,
           sha256: asset.digest ?? '',
@@ -298,30 +364,28 @@ export async function buildAssetNamingPlan(workspaceRoot: string, scriptName: st
     }
     const parts = [sanitizePart(main), ...state.map(sanitizePart)].filter(Boolean);
     const flash = scope?.flashIndex !== undefined ? `（闪回${scope.flashIndex}）` : '';
-    let stem = `${prefix}${flash} ${parts[0]}${parts.length > 1 ? ` · ${parts.slice(1).join(' · ')}` : ''}`.trim();
-    let usedAllScenesMark = false;
-    if (Array.from(stem).length > 32 && scope?.flashIndex === undefined) {
-      // "※" means "let the script decide every applicable scene". It is much
-      // shorter than a long scene list and never drops a scene.
+    const stem = `${prefix}${flash} ${parts[0]}${parts.length > 1 ? ` · ${parts.slice(1).join(' · ')}` : ''}`.trim();
+    let uploadName = stem;
+    if (Array.from(stem).length > 32) {
+      // Keep the exact local scope for matching; only the upload name is
+      // shortened because the platform limits asset names to 32 characters.
       let shortParts = parts;
       const shortStem = () =>
         `${ALL_SCENES_MARK} ${shortParts[0]}${
           shortParts.length > 1 ? ` · ${shortParts.slice(1).join(' · ')}` : ''
         }`.trim();
       while (shortParts.length > 1 && Array.from(shortStem()).length > 32) shortParts = shortParts.slice(0, -1);
-      if (Array.from(shortStem()).length <= 32) {
-        stem = shortStem();
-        usedAllScenesMark = true;
-        warningsForItem.push('名称超过 32 字符，已用 ※ 表示由剧本自动匹配全部场次（不遗漏场次）');
-      }
+      if (Array.from(shortStem()).length <= 32) uploadName = shortStem();
+      warningsForItem.push(
+        Array.from(uploadName).length <= 32
+          ? '本地名称超过 32 字符，上传时使用 ※ 短名；本地匹配保留完整场次'
+          : '上传名称仍超过 32 字符，平台会截断；本地匹配保留完整场次'
+      );
     }
     const extension = extname(localPath);
     const directory = dirname(localPath).replaceAll('\\', '/');
     const fileName = `${stem}${extension}`;
     const newRelativePath = directory && directory !== '.' ? `${directory}/${fileName}` : fileName;
-    if (Array.from(stem).length > 32) {
-      warningsForItem.push('名称超过 32 字符，上传平台时会截断；本地匹配仍使用完整名称');
-    }
     if (Array.from(fileName).length > 180) {
       warningsForItem.push('文件名超过 180 字符，已跳过');
       items.push({
@@ -330,8 +394,9 @@ export async function buildAssetNamingPlan(workspaceRoot: string, scriptName: st
         kind: asset.kind,
         oldName: asset.label,
         newName: asset.label,
+        uploadName: asset.label,
         scenes: sceneIds,
-        sceneLabel: usedAllScenesMark ? ALL_SCENES_MARK : prefix,
+        sceneLabel: prefix,
         sha256: asset.digest ?? '',
         status: 'skipped',
         warnings: warningsForItem
@@ -346,8 +411,9 @@ export async function buildAssetNamingPlan(workspaceRoot: string, scriptName: st
         kind: asset.kind,
         oldName: asset.label,
         newName: asset.label,
+        uploadName: asset.label,
         scenes: sceneIds,
-        sceneLabel: usedAllScenesMark ? ALL_SCENES_MARK : prefix,
+        sceneLabel: prefix,
         sha256: asset.digest ?? '',
         status: 'skipped',
         warnings: warningsForItem
@@ -361,8 +427,9 @@ export async function buildAssetNamingPlan(workspaceRoot: string, scriptName: st
       kind: asset.kind,
       oldName: asset.label,
       newName: stem,
+      uploadName,
       scenes: sceneIds,
-      sceneLabel: usedAllScenesMark ? ALL_SCENES_MARK : prefix,
+      sceneLabel: prefix,
       sha256: asset.digest ?? '',
       status,
       warnings: warningsForItem

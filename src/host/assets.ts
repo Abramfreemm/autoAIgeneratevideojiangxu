@@ -264,6 +264,11 @@ export class AssetService {
           itemIndex: 0,
           itemTotal: 0
         });
+        const nameOverrides = Object.fromEntries(
+          report.items
+            .filter((item) => item.newRelativePath.startsWith(`${folder}/`))
+            .map((item) => [item.newRelativePath.slice(folder.length + 1), item.uploadName])
+        );
         const result = await uploadAssetFolderToLingju({
           client: client!,
           uploader,
@@ -273,6 +278,7 @@ export class AssetService {
           skipExisting: true,
           dryRun: false,
           verifyListed: true,
+          nameOverrides,
           onProgress: (message) => this.core.say(workspaceRoot, message),
           onProgressDetail: (detail) =>
             updateProgress({

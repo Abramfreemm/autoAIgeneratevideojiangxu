@@ -378,6 +378,8 @@ export interface UploadAssetFolderOptions {
   verifyIntervalMs?: number;
   onProgress?: (message: string) => void;
   onProgressDetail?: (progress: { index: number; total: number; kind: AssetKind; name: string }) => void;
+  /** Optional upload-only names keyed by folder-relative path (local file names stay untouched). */
+  nameOverrides?: Record<string, string>;
   signal?: AbortSignal;
 }
 
@@ -405,10 +407,14 @@ export async function uploadAssetFolderToLingju(opts: UploadAssetFolderOptions):
     throw new JiangxuError('REVISION_CONFLICT', '项目、文件或分类已变化，请重新扫描后确认上传');
   }
   const warnings = [...scan.warnings];
-  const items: AssetUploadItemResult[] = scan.items.map((item) => ({
-    ...item,
-    status: 'planned'
-  }));
+  const items: AssetUploadItemResult[] = scan.items.map((item) => {
+    const override = opts.nameOverrides?.[item.relativePath];
+    return {
+      ...item,
+      ...(override ? { name: truncateAssetName(override).name } : {}),
+      status: 'planned'
+    };
+  });
 
   if (opts.dryRun) {
     return {
