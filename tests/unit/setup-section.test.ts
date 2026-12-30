@@ -282,7 +282,7 @@ test('设置区组件：载入制作工程显示当前工程状态与恢复工�
   await act(async () => root.unmount());
 });
 
-test('设置区组件：国内模板 v4 显示 8–13 字/秒与目标 10 字/秒', async (t) => {
+test('设置区组件：国内模板 v6 显示音节/动作计时与最少分段规则', async (t) => {
   const dom = installDom();
   t.after(() => dom.window.close());
   const container = dom.window.document.getElementById('root')!;
@@ -292,7 +292,7 @@ test('设置区组件：国内模板 v4 显示 8–13 字/秒与目标 10 字/�
     currentTemplate: {
       id: 'realistic-cn-vertical',
       name: 'AI国内仿真人',
-      version: 4,
+      version: 6,
       aspectRatio: '9:16',
       description: '',
       body: 'v4'
@@ -302,8 +302,9 @@ test('设置区组件：国内模板 v4 显示 8–13 字/秒与目标 10 字/�
     root.render(React.createElement(SetupSection, props));
   });
   const rhythm = container.querySelector('.jx-rhythm-auto')?.textContent ?? '';
-  assert.match(rhythm, /8–13 字\/秒/);
-  assert.match(rhythm, /目标约 10 字\/秒/);
-  assert.match(rhythm, /单段最长约 32 秒/);
+  assert.match(rhythm, /4 音节\/秒/);
+  assert.match(rhythm, /情绪\/心声 3\.5–3\.8/);
+  assert.match(rhythm, /当前单段上限约 42 秒/);
+  assert.match(rhythm, /△\/▲ 行按动作自然表演/);
   await act(async () => root.unmount());
 });

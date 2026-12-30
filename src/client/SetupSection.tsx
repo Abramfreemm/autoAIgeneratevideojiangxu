@@ -661,7 +661,7 @@ export function SetupSection(props: SetupSectionProps) {
             h(
               'small',
               null,
-              `整段按原文${pace.hint}估时，单段最长约 ${segmentCap} 秒并对齐模型档位；国内仿真人对白上限 13 字/秒、目标约 10 字/秒，清晰吐字、按语义停顿，情绪重时放慢；视频内小镜头 1.5–5 秒（最长 6 秒）`
+              `整段按原文估时：${pace.hint}；当前单段上限约 ${segmentCap} 秒并自动对齐模型档位；△/▲ 行按动作自然表演，其余行按台词音节，一个场景取最少合法生成组，不截半句、半次递接或未落地动作`
             )
           )
         )

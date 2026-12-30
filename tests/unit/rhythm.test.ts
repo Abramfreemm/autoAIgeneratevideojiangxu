@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   RHYTHM,
   RHYTHM_PROMPT_RULES,
+  CN_SPEECH_HARD_RULES,
   chooseShotSize,
   countContentChars,
   estimateSecondsByChars,
@@ -10,7 +11,13 @@ import {
   templateSegmentCap,
   CN_TEMPLATE_VERSION
 } from '../../src/core/rhythm.ts';
-import { estimateLineSeconds, segmentSceneWithDP } from '../../src/core/segmenter.ts';
+import {
+  estimateActionSeconds,
+  estimateDialogueSeconds,
+  estimateLineSeconds,
+  isActionLine,
+  segmentSceneWithDP
+} from '../../src/core/segmenter.ts';
 import { compileShotPrompt } from '../../src/core/prompt-compiler.ts';
 import { PromptTemplateRegistry } from '../../src/core/templates.ts';
 import type { BlockingStageState, ScriptBeat } from '../../src/shared/types.ts';
@@ -43,24 +50,38 @@ test('节奏规则：海外与旧模板基线按 12 字/秒 + 0.25 秒停顿估�
   assert.ok(estimateLineSeconds('△ ' + '字'.repeat(120)) > 10);
 });
 
-test('国内仿真人 v5：仍按 10 字/秒目标给中文对白留时间，海外与 v3 模板保持 12 字/秒', async () => {
+test('国内 v6：台词按音节/停顿计时，动作按自然拍计时，单段上限 42 秒；旧模板保持原基线', async () => {
   const registry = await PromptTemplateRegistry.loadDefault();
   const cn = registry.get('realistic-cn-vertical');
   const overseas = registry.get('realistic-overseas-vertical');
   assert.equal(cn.version, CN_TEMPLATE_VERSION);
-  assert.deepEqual(templatePace(cn).charsPerSecond, 10);
-  assert.equal(templatePace(cn).hint, '8–13 字/秒，常态约 10 字/秒');
-  assert.equal(templateSegmentCap(cn), 32);
-  assert.equal(templatePace(overseas).charsPerSecond, 12);
+  const cnPace = templatePace(cn);
+  assert.equal('syllablesPerSecond' in cnPace ? cnPace.syllablesPerSecond : undefined, 4);
+  assert.match(cnPace.hint, /4 音节\/秒/);
+  assert.match(cnPace.hint, /情绪\/心声 3\.5–3\.8/);
+  assert.equal(templateSegmentCap(cn), 42);
+  const overseasPace = templatePace(overseas);
+  assert.equal('charsPerSecond' in overseasPace ? overseasPace.charsPerSecond : undefined, 12);
   assert.equal(templateSegmentCap(overseas), 26);
-  assert.equal(templatePace({ id: 'realistic-cn-vertical', version: 3 }).charsPerSecond, 12);
-  assert.equal(estimateSecondsByChars('字'.repeat(100), templatePace(cn).charsPerSecond), 10);
+  const v3Pace = templatePace({ id: 'realistic-cn-vertical', version: 3 });
+  assert.equal('charsPerSecond' in v3Pace ? v3Pace.charsPerSecond : undefined, 12);
+  assert.equal(estimateSecondsByChars('字'.repeat(100)), 100 / 12);
 
+  assert.equal(estimateDialogueSeconds('甲：' + '字'.repeat(24)), 6.2);
+  assert.equal(estimateDialogueSeconds('甲：' + '字'.repeat(292)), 73.2);
+  assert.equal(estimateActionSeconds('△ 沈松开手。'), 0.9);
+  assert.equal(estimateActionSeconds('△ 许右手伸到桌沿，抓住并拿起抹布。'), 1.3);
+  assert.equal(isActionLine('△ 沈松开手。'), true);
+  assert.equal(isActionLine('甲：你好。'), false);
+
+  const shortLine = '甲：' + '字'.repeat(100);
+  const cnGroups = segmentSceneWithDP([stageWith([[1, shortLine]])], templateSegmentCap(cn), cn);
+  assert.equal(cnGroups.length, 1, 'a scene within the model cap remains one generation segment');
+  assert.equal(cnGroups[0]!.estimatedSeconds, 25.2);
+  const longGroups = segmentSceneWithDP([stageWith([[1, '甲：' + '字'.repeat(292)]])], templateSegmentCap(cn), cn);
+  assert.equal(longGroups.length, 1, 'a single sentence is never split at punctuation');
+  assert.ok(longGroups[0]!.estimatedSeconds > templateSegmentCap(cn), 'over-cap single sentence is reported, not cut');
   const chars292 = '甲：' + '字'.repeat(292);
-  assert.equal(estimateLineSeconds(chars292, templatePace(cn).charsPerSecond), 29.45);
-  const cnGroups = segmentSceneWithDP([stageWith([[1, chars292]])], templateSegmentCap(cn), cn);
-  assert.equal(cnGroups.length, 1, 'a ~292-character domestic scene remains one ~30s generation segment');
-  assert.equal(cnGroups[0]!.estimatedSeconds, 29.4);
   const overseasGroups = segmentSceneWithDP([stageWith([[1, chars292]])], templateSegmentCap(overseas), overseas);
   assert.equal(overseasGroups[0]!.estimatedSeconds, 24.6, 'overseas legacy pace is unchanged');
 });
@@ -83,6 +104,22 @@ test('节奏规则：忠实保留剧本原文，整场按原文时长合并为�
   assert.ok(groups[0]!.estimatedSeconds <= RHYTHM.maxSegmentSeconds);
   const expected = lines.reduce((sum, [, text]) => sum + estimateLineSeconds(text), 0);
   assert.ok(Math.abs(groups[0]!.estimatedSeconds - expected) < 0.2);
+});
+
+test('v6 分段：一个场景取最少合法生成组，按完整台词/动作边界切，不拆半句', async () => {
+  const template = (await PromptTemplateRegistry.loadDefault()).get('realistic-cn-vertical');
+  const lines: Array<[number, string]> = Array.from({ length: 6 }, (_, i) => [
+    i + 1,
+    `甲：${'字'.repeat(10)}`
+  ]) as Array<[number, string]>;
+  const groups = segmentSceneWithDP([stageWith(lines)], 10, template);
+  assert.equal(groups.length, 2, '16.2s of natural dialogue needs two 10s groups');
+  assert.deepEqual(
+    groups.flatMap((group) => group.units.map((unit) => unit.text)),
+    lines.map(([, text]) => text),
+    'every original line is kept whole and in order'
+  );
+  for (const group of groups) assert.ok(group.estimatedSeconds <= 10.05, `over cap: ${group.estimatedSeconds}`);
 });
 
 test('节奏规则：字数对应时长（约 292 字 ≈ 26 秒），超过单段上限的整场才自动拆段', () => {
@@ -163,7 +200,7 @@ test('节奏规则：段内小镜头景别不三连相同，运镜仅限固定/�
   });
 });
 
-test('提示词前缀：海外模板保留旧基线，国内模板 v5 使用红果女频短剧分镜前缀', async () => {
+test('提示词前缀：海外模板保留旧基线，国内模板 v6 使用新的时长/分组硬规则', async () => {
   const registry = await PromptTemplateRegistry.loadDefault();
   const overseas = registry.get('realistic-overseas-vertical');
   const cn = registry.get('realistic-cn-vertical');
@@ -171,9 +208,13 @@ test('提示词前缀：海外模板保留旧基线，国内模板 v5 使用红�
     assert.ok(overseas.body.includes(line), `${overseas.id} missing legacy rhythm rule: ${line}`);
   }
   assert.equal(cn.version, CN_TEMPLATE_VERSION);
-  assert.equal(CN_TEMPLATE_VERSION, 5);
+  assert.equal(CN_TEMPLATE_VERSION, 6);
   assert.ok(cn.body.startsWith('红果女频短剧分镜，9:16竖屏。'));
-  assert.ok(cn.body.includes('单镜头最长不超过3秒'));
+  assert.ok(cn.body.includes('【硬性规则｜时长、分组、台词与动作】'));
+  assert.ok(cn.body.includes('一个场景先用最少的生成组数覆盖'));
+  assert.ok(cn.body.includes('不设固定 3 秒或固定小镜头时长'));
+  assert.ok(cn.body.includes('以 △ 或 ▲ 开头的行是动作'));
+  assert.ok(!cn.body.includes('单镜头最长不超过3秒'));
   assert.ok(cn.body.includes('反应戏保留反应前微暂停，不因时长截断情绪节奏'));
   assert.ok(cn.body.includes('允许停顿吞字与尾音变化'));
   assert.ok(!cn.body.includes('节奏硬性规则'));
@@ -209,11 +250,12 @@ test('节奏规则：镜头提示词写明整段时长对应的原文、字数�
   assert.equal(out.direction, '甲：我们走吧。');
 });
 
-test('国内 v5 生成前缀只使用红果女频正文，不再追加旧节奏行，并保留参考图与站位', async () => {
+test('国内 v6 生成前缀只使用新硬规则正文，不再追加旧节奏行，并保留参考图与站位', async () => {
   const template = (await PromptTemplateRegistry.loadDefault()).get('realistic-cn-vertical');
   const line = '甲：' + '字'.repeat(292);
   const pace = templatePace(template);
-  const duration = Math.ceil(estimateLineSeconds(line, pace.charsPerSecond));
+  if (!('syllablesPerSecond' in pace)) throw new Error('v6 pace must use syllables');
+  const duration = Math.ceil(estimateDialogueSeconds(line, pace.syllablesPerSecond));
   const out = compileShotPrompt({
     mode: 'workbench',
     template,
@@ -236,12 +278,13 @@ test('国内 v5 生成前缀只使用红果女频正文，不再追加旧节奏�
     positions: { 甲: { x: 0, y: 0, z: 0, angle: 90, pose: '站' } },
     voiceOnly: [],
     source: line,
-    beats: [{ line: 1, startSec: 0, endSec: 29.5, cue: '近景，固定镜头', text: line }],
+    beats: [{ line: 1, startSec: 0, endSec: 73.2, cue: '近景，固定镜头', text: line }],
     hasPreviousInScene: false
   });
-  assert.equal(duration, 30);
+  assert.equal(duration, 74);
   assert.ok(out.prefix.startsWith(template.body));
-  assert.ok(out.prefix.includes('单镜头最长不超过3秒'));
+  assert.ok(out.prefix.includes('不设固定 3 秒或固定小镜头时长'));
+  assert.ok(!out.prefix.includes('单镜头最长不超过3秒'));
   assert.ok(out.prefix.includes('图一为甲人物形象参考。'));
   assert.ok(out.prefix.includes('开场站位（米，右为正X，纵深为正Y）：甲（0，0）站。'));
   assert.ok(!out.prefix.includes('本镜节奏'));

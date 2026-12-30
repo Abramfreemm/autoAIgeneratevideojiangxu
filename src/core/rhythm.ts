@@ -23,21 +23,36 @@ export const RHYTHM = {
   targetSubShotSeconds: 4,
   /** Maximum length of one generated segment; also limited by the model. */
   maxSegmentSeconds: 26,
-  maxSameShotSizeRun: 2
+  maxSameShotSizeRun: 2,
+  /** New speech/action rules (domestic template v6+). */
+  speechSyllablesPerSecond: 4,
+  emotionalSyllablesPerSecond: 3.6,
+  speakerChangePauseSeconds: 0.4,
+  sentencePauseSeconds: 0.3,
+  clausePauseSeconds: 0.2,
+  ellipsisPauseSeconds: 0.5,
+  maxActionSeconds: 5
 } as const;
 
 export const CN_TEMPLATE_ID = 'realistic-cn-vertical';
 /** Current built-in domestic template version. */
-export const CN_TEMPLATE_VERSION = 5;
+export const CN_TEMPLATE_VERSION = 6;
 /** First version whose Chinese pace/timing follows the 10 chars/second target. */
 export const CN_PACE_VERSION = 4;
 const CN_TARGET = 10;
 const CN_PACE = { charsPerSecond: CN_TARGET, segmentMaxSeconds: 32, hint: `8–13 字/秒，常态约 ${CN_TARGET} 字/秒` };
+const CN_SPEECH_PACE = {
+  syllablesPerSecond: RHYTHM.speechSyllablesPerSecond,
+  segmentMaxSeconds: 42,
+  hint: `按句音节计时：常态约 ${RHYTHM.speechSyllablesPerSecond} 音节/秒，情绪/心声 3.5–3.8；单段最长约 42 秒（最终受模型上限约束）`
+};
 const BASE_PACE = { charsPerSecond: RHYTHM.charsPerSecond, hint: `约 ${RHYTHM.charsPerSecond} 字/秒` };
 
 /** The segment budget, shot prefix and setup hint must use the same rate. */
 export function templatePace(template?: Pick<PromptTemplate, 'id' | 'version'>) {
-  return template?.id === CN_TEMPLATE_ID && template.version >= CN_PACE_VERSION ? CN_PACE : BASE_PACE;
+  if (template?.id !== CN_TEMPLATE_ID) return BASE_PACE;
+  if (template.version >= CN_TEMPLATE_VERSION) return CN_SPEECH_PACE;
+  return template.version >= CN_PACE_VERSION ? CN_PACE : BASE_PACE;
 }
 
 export function templateSegmentCap(template?: Pick<PromptTemplate, 'id' | 'version'>): number {
@@ -73,6 +88,21 @@ export const RHYTHM_PROMPT_RULES = [
   '- 内容密度：平均每秒承载 11–13 个汉字（参考标准 10–15 字/秒）；目标时长（秒）≈ 总字数 ÷ 12。单句台词尽量控制在 12 字以内，最长不超过 18 字；超长台词在镜内拆成多个短镜头，但不得改写、删减或增添台词原文。',
   ...SUB_SHOT_RULES,
   '生成时优先保证节奏紧凑、信息密度高；任何会导致画面等待或拖沓的处理都必须避免。'
+].join('\n');
+
+/**
+ * Hard rules for the domestic template v6+. The script format is explicit:
+ * lines starting with △/▲ are action, every other line is dialogue.
+ */
+export const CN_SPEECH_HARD_RULES = [
+  '【硬性规则｜时长、分组、台词与动作】',
+  '- 剧本中以 △ 或 ▲ 开头的行是动作，其余行是台词/对白。动作按自然表演计时，不按字数；台词按完整句独立计时，不改写、不删减、不合并、不重复。',
+  '- 台词计时：按实际发声音节计，常态普通话约 4 音节/秒，情绪、心声、旁白约 3.5–3.8 音节/秒；逗号/顿号约 0.2 秒、句号/问号/感叹号约 0.3 秒、省略号约 0.5 秒，换人约 0.4 秒；预算向上取到 0.1 秒。',
+  '- 动作计时：重要动作按“准备→执行→结果”拆拍并按自然速度估时；可同步且身体资源不冲突的动作取并集，互斥动作（如喝水与同时说话）不得并排；故事同时但画面依次呈现仍累加。',
+  '- 分组：一组是一次生成，一镜是组内连续画面，一句是一次声音事件。一个场景先用最少的生成组数覆盖，每组不得超过所选模型上限并取合法档位。只在完整台词、动作落稳、视线转移或信息反应后切组；不得截半句、半次递接、走位或尚未落地的因果动作；跨集、常规换场或换日断组。',
+  '- 镜内分镜：每镜必须有一个切镜理由（交代关系、辨认细节、情绪反应或动作落点）；不设固定 3 秒或固定小镜头时长，30 秒 4–9 镜、单镜 2.5–5.5 秒仅作观察参考，不能挤压台词或动作；连续说话超过 7 秒检查画面变化，禁止靠重复台词或重演动作补镜。',
+  '- 站位与轴线：逐镜承接首末态、视线、左右手、道具、服装、轴版本与侧别；换侧必须有过渡或关系镜；固定物不得镜像；离画不等于离场；没有可靠依据时标待核对。',
+  '- 校验：时长、台词/动作覆盖、状态衔接、轴线、赶词或模型档位不合格的组不得进入生成。'
 ].join('\n');
 
 /** Count only content characters: no whitespace, punctuation or stage markers. */

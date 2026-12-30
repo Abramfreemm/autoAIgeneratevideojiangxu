@@ -255,9 +255,9 @@ test('end-to-end workbench pipeline: plan -> quote -> submit -> sync with fake L
       aspectRatio: '9:16',
       maxSeconds: 30
     });
-    assert.equal(plan.templateVersion, 5, 'the selected domestic template is v5');
+    assert.equal(plan.templateVersion, 6, 'the selected domestic template is v6');
 
-    // A short scene stays one generated segment; its duration follows the text at ~12 chars/second.
+    // A short scene stays one generated segment; its duration follows the v6 speech/action rules.
     assert.equal(plan.shots.length, 1);
     const shot = plan.shots[0]!;
     assert.equal(shot.issues.length, 0, `Unexpected issues: ${JSON.stringify(shot.issues)}`);
