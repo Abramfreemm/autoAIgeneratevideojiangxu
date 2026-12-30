@@ -1,5 +1,6 @@
 import { isTrustedMediaUrl } from '../shared/media-domains.ts';
 import type { StudioPanelProps } from './StudioPanel.tsx';
+import type { CatalogAsset } from '../shared/types.ts';
 
 export interface ImageRef {
   localPath?: string;
@@ -37,6 +38,28 @@ export async function readImageSource(
 // The owning provider scopes both the queue and the LRU to its workspace and revision.
 export function thumbKey(asset: ImageRef): string {
   return JSON.stringify([asset.localPath ? 'local' : 'cloud', asset.localPath || asset.url, asset.digest]);
+}
+
+/**
+ * Thumbnail cache scope. Binding another image or saving shot text changes the
+ * plan revision but not these sources, so the cache must survive those edits;
+ * only an actual asset/library change should invalidate it.
+ */
+export function thumbnailRevision(
+  plan?: { assetsCatalog?: readonly Pick<CatalogAsset, 'source' | 'refKey' | 'digest' | 'url' | 'localPath'>[] } | null
+): string {
+  const entries = [...(plan?.assetsCatalog ?? [])].sort((a, b) =>
+    `${a.source}|${a.refKey}`.localeCompare(`${b.source}|${b.refKey}`)
+  );
+  let hash = 2166136261;
+  for (const a of entries) {
+    const text = `${a.source}|${a.refKey}|${a.digest}|${a.url ?? ''}|${a.localPath ?? ''}\n`;
+    for (let i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+  }
+  return `${entries.length}:${(hash >>> 0).toString(36)}`;
 }
 
 type Loader = (signal: AbortSignal) => Promise<string>;

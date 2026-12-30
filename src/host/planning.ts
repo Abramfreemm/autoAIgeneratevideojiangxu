@@ -587,6 +587,7 @@ export class PlanningService {
         options,
         selectedProject: stored.plan.selectedProject,
         cloudAssets: stored.plan.assetsCatalog.filter((a) => a.source === 'cloud'),
+        localAssets: stored.plan.assetsCatalog.filter((a) => a.source === 'local'),
         cloudSyncNotes: stored.plan.syncNotes,
         modelPool,
         templates: registry,
@@ -641,6 +642,7 @@ export class PlanningService {
         options,
         selectedProject: stored.plan.selectedProject,
         cloudAssets: stored.plan.assetsCatalog.filter((a) => a.source === 'cloud'),
+        localAssets: stored.plan.assetsCatalog.filter((a) => a.source === 'local'),
         cloudSyncNotes: stored.plan.syncNotes,
         modelPool,
         templates: registry,
@@ -690,6 +692,7 @@ export class PlanningService {
         options,
         selectedProject: stored.plan.selectedProject,
         cloudAssets: stored.plan.assetsCatalog.filter((a) => a.source === 'cloud'),
+        localAssets: stored.plan.assetsCatalog.filter((a) => a.source === 'local'),
         cloudSyncNotes: stored.plan.syncNotes,
         modelPool,
         templates: registry,
@@ -860,6 +863,7 @@ export class PlanningService {
         modelPool: client ? await this.core.getModelPool(client, connection) : [],
         selectedProject: plan.selectedProject,
         cloudAssets: plan.assetsCatalog.filter((a) => a.source === 'cloud'),
+        localAssets: plan.assetsCatalog.filter((a) => a.source === 'local'),
         cloudSyncNotes: plan.syncNotes,
         tailFrames: repo.getTailFramesMap()
       });

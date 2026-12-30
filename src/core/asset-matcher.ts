@@ -293,9 +293,23 @@ export function matchAssetSlot(
   let workingPool = cloudCandidates.length ? cloudCandidates : candidates;
   const best = scoped[0];
   if (best) {
-    workingPool = scoped
-      .filter((c) => !c.shadowed && c.rank === best.rank && c.evidence === best.evidence)
-      .map((c) => c.asset);
+    let tier = scoped.filter((c) => !c.shadowed && c.rank === best.rank && c.evidence === best.evidence);
+    const cloudTier = tier.filter((c) => c.asset.source === 'cloud');
+    const localTier = tier.filter((c) => c.asset.source === 'local');
+    // The same picture is commonly present both in the Lingju project library and
+    // in the local 资产 folder. If both copies describe the same look (one state is
+    // empty or both match), use the uploaded cloud copy instead of blocking as
+    // ambiguous or making the user pick between two identical images.
+    if (cloudTier.length && localTier.length) {
+      const stateOf = (c: (typeof tier)[number]) => normalizeEntityKey(c.parsed.state || c.asset.state);
+      const cloudStates = new Set(cloudTier.map(stateOf));
+      const localStates = new Set(localTier.map(stateOf));
+      const compatible =
+        [...cloudStates].some((s) => !s || localStates.has(s)) ||
+        [...localStates].some((s) => !s || cloudStates.has(s));
+      if (compatible) tier = cloudTier;
+    }
+    workingPool = tier.map((c) => c.asset);
   }
 
   const manualRefKey = ctx.manualBindings[slotKey];

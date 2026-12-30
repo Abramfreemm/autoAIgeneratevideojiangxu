@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isPreviewSource, readImageSource, ThumbCache, thumbKey } from '../../src/client/thumb-cache.ts';
+import {
+  isPreviewSource,
+  readImageSource,
+  ThumbCache,
+  thumbKey,
+  thumbnailRevision
+} from '../../src/client/thumb-cache.ts';
 
 const local = 'data:image/png;base64,AAAA';
 const cloud = 'https://qcdn.818watch.com/images/1.png';
@@ -168,4 +174,15 @@ test('最近使用顺序、条数和体积双上限；超大图只交付不驻�
   await get('large', 'large');
   await get('large', 'new');
   assert.deepEqual(values, ['A', 'B', 'A', 'C', 'A', 'BBBB', 'a', 'large', 'new']);
+});
+
+test('缩略图缓存范围只随图库内容变化，不随换图产生的计划修订变化', () => {
+  const asset = { source: 'local' as const, refKey: '场景/雪林.png', digest: 'd1', localPath: '场景/雪林.png' };
+  const base = thumbnailRevision({ assetsCatalog: [asset] });
+  assert.equal(thumbnailRevision({ assetsCatalog: [{ ...asset }] }), base);
+  assert.notEqual(thumbnailRevision({ assetsCatalog: [{ ...asset, digest: 'd2' }] }), base);
+  assert.notEqual(thumbnailRevision({ assetsCatalog: [{ ...asset, localPath: '场景/新.png' }] }), base);
+  assert.notEqual(thumbnailRevision({ assetsCatalog: [asset, { ...asset, refKey: '场景/第二.png' }] }), base);
+  assert.equal(thumbnailRevision(null), thumbnailRevision({ assetsCatalog: [] }));
+  assert.notEqual(thumbnailRevision(null), base);
 });

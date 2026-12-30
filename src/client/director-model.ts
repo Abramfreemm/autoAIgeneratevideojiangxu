@@ -1,5 +1,59 @@
 import type { CatalogAsset, ResolvedReference, ShotPlan } from '../shared/types.ts';
-import { scopeCandidates, timeEvidence } from '../core/scope-label.ts';
+import {
+  assetScopeCoversScene,
+  isSamePictureCopy,
+  normalizeEntityKey,
+  scopeCandidates,
+  timeEvidence
+} from '../core/scope-label.ts';
+
+/**
+ * Reference picker rows: collapse a cloud/local duplicate picture, keeping the
+ * currently bound copy when present (otherwise prefer cloud), and leave other
+ * looks/costume variants visible.
+ */
+export function pickerOptions(options: CatalogAsset[], selectedRefKey: string, sceneId: string): CatalogAsset[] {
+  const covers = (a: CatalogAsset) => assetScopeCoversScene(a.label, sceneId) === true;
+  const state = (a: CatalogAsset) => normalizeEntityKey(a.state);
+  // A plain cloud portrait with no look name must not hide several different
+  // costume variants that all cover this scene; only collapse it with a unique look.
+  const uniqueLocalLook = (cloud: CatalogAsset) =>
+    new Set(
+      options
+        .filter(
+          (o) =>
+            o.source === 'local' &&
+            o.kind === cloud.kind &&
+            normalizeEntityKey(o.baseName) === normalizeEntityKey(cloud.baseName) &&
+            covers(o) &&
+            state(o)
+        )
+        .map(state)
+    ).size === 1;
+  const duplicateOf = (a: CatalogAsset, b: CatalogAsset) => {
+    if (a.source === b.source || !isSamePictureCopy(a, b, sceneId)) return false;
+    if (state(a) === state(b)) return true;
+    const cloud = a.source === 'cloud' ? a : b;
+    const local = a.source === 'local' ? a : b;
+    return !state(cloud) && Boolean(state(local)) && uniqueLocalLook(cloud);
+  };
+  const unique: CatalogAsset[] = [];
+  for (const asset of options) {
+    const index = unique.findIndex((kept) => duplicateOf(kept, asset));
+    if (index < 0) {
+      unique.push(asset);
+    } else if (asset.refKey === selectedRefKey) {
+      unique[index] = asset;
+    } else if (
+      unique[index]!.refKey !== selectedRefKey &&
+      unique[index]!.source === 'local' &&
+      asset.source === 'cloud'
+    ) {
+      unique[index] = asset;
+    }
+  }
+  return unique;
+}
 
 export const isBound = (ref: ResolvedReference) =>
   Boolean(ref.refKey && (ref.localPath || ref.url) && !['missing', 'ambiguous'].includes(ref.confidence));

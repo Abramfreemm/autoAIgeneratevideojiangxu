@@ -2,7 +2,13 @@ import type { AssetKind, CatalogAsset } from '../shared/types.ts';
 
 // The browser and planner must interpret the original label, including in old
 // catalogs whose baseName still contains a prefix. Never rewrite an asset ID.
-const PREFIX = /^(\d+(?:-\d+)?(?:!\d+(?:-\d+)?)?(?:[,、]\d+(?:-\d+)?(?:!\d+(?:-\d+)?)?)*)\s*/;
+// Scene lists are written as comma-separated groups and/or space-separated
+// scene numbers/ranges, e.g. "1-1！6-1 7-1" or "9-1 10-1！12-1 16-1".
+// Only hyphenated tokens may follow whitespace so a leading number of a name
+// is never swallowed by the prefix.
+const SCOPE_TOKEN = String.raw`\d+(?:-\d+)?(?:!\d+(?:-\d+)?)?`;
+const SCOPE_SPACED = String.raw`\d+-\d+(?:!\d+(?:-\d+)?)?`;
+const PREFIX = new RegExp(`^(${SCOPE_TOKEN}(?:[,、]${SCOPE_TOKEN}|\\s+${SCOPE_SPACED})*)\\s*`);
 const FLASH = /^\(\s*(?:闪回|闪切)\s*(\d+)\s*\)\s*/;
 const EXT = /\.(png|jpe?g|webp)$/i;
 const CATEGORY = /^(?:角色|人物|场景|道具|物品|生物|参考)(?:图(?:片)?)?\s*\d*\s*[-_：:]\s*(?=\S)/;
@@ -27,7 +33,7 @@ function prefixOf(raw: string) {
   if (!body || /^\.\d/.test(body)) return; // bare scene/shot IDs are reference names
   const flash = FLASH.exec(body);
   if (flash) body = body.slice(flash[0].length);
-  return { scopes: prefix[1]!.split(/[,、]/), flashIndex: flash ? Number(flash[1]) : undefined, body };
+  return { scopes: prefix[1]!.split(/[,、\s]+/), flashIndex: flash ? Number(flash[1]) : undefined, body };
 }
 
 type Prefix = NonNullable<ReturnType<typeof prefixOf>>;
@@ -99,6 +105,42 @@ export function normalizeEntityKey(raw: string): string {
     .normalize('NFKC')
     .replace(/[\s\u3000·•｜|_\-—–－/,，、。.:：;；()（）【】[\]《》<>"'“”‘’]+/g, '')
     .toLowerCase();
+}
+
+/**
+ * Display copy identity used to merge the same picture imported from cloud and
+ * local folders (for example "闪回2" vs "闪切2", or spacing differences).
+ * Distinct scopes/looks keep a different label and stay separate candidates.
+ */
+export function assetLabelIdentity(label: string): string {
+  return label.normalize('NFKC').replace(EXT, '').replace(/闪切/g, '闪回').replace(/\s+/g, '').toLowerCase();
+}
+
+/** Whether a scoped asset label covers a concrete scene id; undefined means unscoped. */
+export function assetScopeCoversScene(label: string, sceneId: string): boolean | undefined {
+  const prefix = prefixOf(label);
+  if (!prefix) return undefined;
+  return scopeRank(prefix, sceneId) !== undefined;
+}
+
+/**
+ * Same picture imported twice (cloud + local). Equal kind, entity and state
+ * always merge; when exactly one state is empty, both labels must be scoped to
+ * the current scene so a plain portrait never hides costume variants.
+ */
+export function isSamePictureCopy(
+  a: Pick<CatalogAsset, 'kind' | 'label' | 'baseName' | 'state'>,
+  b: Pick<CatalogAsset, 'kind' | 'label' | 'baseName' | 'state'>,
+  sceneId?: string
+): boolean {
+  if (a.kind !== b.kind) return false;
+  if (normalizeEntityKey(a.baseName) !== normalizeEntityKey(b.baseName)) return false;
+  const sa = normalizeEntityKey(a.state);
+  const sb = normalizeEntityKey(b.state);
+  if (sa === sb) return true;
+  if (sa && sb) return false;
+  if (!sceneId) return false;
+  return assetScopeCoversScene(a.label, sceneId) === true && assetScopeCoversScene(b.label, sceneId) === true;
 }
 
 const PLACE_START = new RegExp(`^(?:(?:${TIME})[内外]|[内外](?:${TIME}))`);
@@ -213,7 +255,7 @@ export function scopeCandidates(kind: AssetKind, name: string, catalog: CatalogA
       shadowed: false
     });
   }
-  const identity = (a: CatalogAsset) => a.label.normalize('NFKC').trim().replace(EXT, '');
+  const identity = (a: CatalogAsset) => assetLabelIdentity(a.label);
   const local = new Set(scoped.filter((c) => c.asset.source === 'local').map((c) => identity(c.asset)));
   for (const c of scoped) c.shadowed = c.asset.source === 'cloud' && local.has(identity(c.asset));
   scoped.sort((a, b) => a.rank - b.rank || b.evidence - a.evidence || Number(a.shadowed) - Number(b.shadowed));

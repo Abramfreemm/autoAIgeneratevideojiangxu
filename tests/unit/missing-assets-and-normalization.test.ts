@@ -146,3 +146,38 @@ test('allowMissingAssets lets shots with missing references proceed as warnings'
     await rm(workspace, { recursive: true, force: true });
   }
 });
+
+test('换图重建可复用已扫描本地图库，不再重新读取磁盘资产', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'jiangxu-reuse-'));
+  try {
+    await writeFile(join(workspace, '复用测试.txt'), ['1-1 房间 内 日', '人物：甲', '甲：你好。'].join('\n'), 'utf8');
+    const templates = await PromptTemplateRegistry.loadDefault();
+    const local = {
+      id: 'local:cached',
+      kind: 'scene' as const,
+      source: 'local' as const,
+      label: '房间 日',
+      baseName: '房间',
+      state: '日',
+      sceneTags: [],
+      localPath: '场景/房间.png',
+      refKey: '场景/房间.png',
+      digest: 'cached-digest'
+    };
+    const base = {
+      workspaceRoot: workspace,
+      ownerScope: 'owner-test',
+      options: { script: '复用测试.txt', mode: 'workbench' as const, templateId: 'realistic-cn-vertical' },
+      cloudAssets: [],
+      cloudSyncNotes: [],
+      modelPool: [],
+      templates
+    };
+    const reused = await buildProjectPlan({ ...base, localAssets: [local] });
+    assert.ok(reused.assetsCatalog.some((a) => a.refKey === local.refKey && a.digest === local.digest));
+    const scanned = await buildProjectPlan(base);
+    assert.ok(!scanned.assetsCatalog.some((a) => a.refKey === local.refKey));
+  } finally {
+    await rm(workspace, { recursive: true, force: true });
+  }
+});

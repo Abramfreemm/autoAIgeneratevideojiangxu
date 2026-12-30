@@ -6,6 +6,7 @@ import { AssetThumb } from './Thumbnails.tsx';
 import {
   suggestions,
   scriptLines,
+  pickerOptions,
   clock,
   omittedSlots,
   shotStrip,
@@ -395,13 +396,17 @@ export function ReferenceWall({
     const recommended = new Set(suggestions(shot, selected, catalog).map((a) => a.refKey));
     const keys = new Set(selected.choices);
     const score = (a: CatalogAsset) => (recommended.has(a.refKey) ? 0 : keys.has(a.refKey) ? 1 : 2);
-    return catalog
+    const sorted = catalog
       .filter(
         (a) =>
           (a.kind === selected.kind || (a.kind === 'reference' && a.source === 'local') || keys.has(a.refKey)) &&
           `${a.label} ${a.refKey} ${a.baseName}`.toLowerCase().includes(query.trim().toLowerCase())
       )
       .sort((a, b) => score(a) - score(b));
+    // One picture copied to both cloud and local appears as two identical tiles
+    // with different source labels. Keep a single tile; keep the bound one if
+    // present, otherwise prefer cloud (faster thumbnail, no upload needed).
+    return pickerOptions(sorted, selected.refKey, shot.scene);
   }, [selected, shot, catalog, query, review]);
   React.useLayoutEffect(() => {
     const viewport = rail.current;

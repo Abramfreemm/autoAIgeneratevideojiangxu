@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { matchAssetSlot, normalizePlaceKey, parseAssetLabel, type MatchContext } from '../../src/core/asset-matcher.ts';
-import { flashVariants, isFlashAsset, scopedItemNames } from '../../src/core/scope-label.ts';
+import { flashVariants, isFlashAsset, isSamePictureCopy, scopedItemNames } from '../../src/core/scope-label.ts';
 import { suggestions } from '../../src/client/director-model.ts';
 import type { AssetKind, CatalogAsset, ResolvedReference, ShotPlan } from '../../src/shared/types.ts';
 
@@ -143,7 +143,7 @@ test('闪回版本按场次和裸人名独立去重排序，保留妆造，不�
   assert.equal(actor('赵员外', catalog, '1-1', { movementText: '△【闪回2】赵员外。' }).reference.state, '貂裘大氅');
 });
 
-test('同范围同名优先本地但保留两条真实路径；不同图、不同范围、不同妆造同级仍报歧义', () => {
+test('同范围同名优先本地；云端和本地同一妆造副本优先云端，不同妆造同级仍报歧义', () => {
   const label = '1-2！5-3陆大丫 · 露棉絮破袄';
   const cloud = image(label, 'character', 'c', 'cloud'),
     local = image(label, 'character', 'l');
@@ -153,15 +153,17 @@ test('同范围同名优先本地但保留两条真实路径；不同图、不�
   const manual = actor('陆大丫', catalog, '1-2', { manualBindings: { '人物·陆大丫': 'c' } }).reference;
   assert.deepEqual([manual.refKey, manual.digest, manual.confidence], ['c', cloud.digest, 'manual']);
   const blue = image('1-2！5-3陆大丫 · 蓝棉袄', 'character', 'blue', 'cloud');
-  for (const other of [
-    blue,
-    image(label, 'character', 'other'),
-    image('1-1！5-3陆大丫 · 露棉絮破袄', 'character', 'another', 'cloud')
-  ]) {
-    const tie = actor('陆大丫', [...catalog, other], '1-2');
-    assert.equal(tie.issue?.code, 'AMBIGUOUS_ASSET');
-    assert.equal(tie.reference.choices.length, 3);
-  }
+  const blueTie = actor('陆大丫', [...catalog, blue], '1-2');
+  assert.equal(blueTie.issue?.code, 'AMBIGUOUS_ASSET');
+  assert.equal(blueTie.reference.choices.length, 3);
+  const localDuplicate = image(label, 'character', 'other');
+  const localTie = actor('陆大丫', [...catalog, localDuplicate], '1-2');
+  assert.equal(localTie.issue?.code, 'AMBIGUOUS_ASSET');
+  assert.equal(localTie.reference.choices.length, 3);
+  const cloudCopy = image('1-1！5-3陆大丫 · 露棉絮破袄', 'character', 'another', 'cloud');
+  const merged = actor('陆大丫', [...catalog, cloudCopy], '1-2');
+  assert.equal(merged.issue?.code, undefined);
+  assert.equal(merged.reference.refKey, cloudCopy.id);
   assert.equal(
     actor('陆大丫', [...catalog, blue], '1-2', { movementText: '△陆大丫穿上蓝棉袄。' }).reference.refKey,
     blue.id
@@ -170,6 +172,32 @@ test('同范围同名优先本地但保留两条真实路径；不同图、不�
     actor('陆大丫', [...catalog, blue], '1-2', { movementText: '△陆大丫脱下蓝棉袄。' }).issue?.code,
     'AMBIGUOUS_ASSET'
   );
+});
+
+test('空格分隔的多场范围完整解析；云端无妆造与本地有妆造的同一人物合并为云端', () => {
+  const local = image('1-1！6-1 7-1 陆川 · 补丁旧棉袄', 'character', 'local');
+  assert.deepEqual([local.baseName, local.state], ['陆川', '补丁旧棉袄']);
+  const cloud = image('1-1！5-3陆川', 'character', 'cloud', 'cloud');
+  const merged = actor('陆川', [cloud, local], '6-1');
+  assert.equal(merged.issue?.code, undefined);
+  assert.equal(merged.reference.refKey, local.id);
+  const overlap = actor('陆川', [cloud, local], '1-1');
+  assert.equal(overlap.issue?.code, undefined);
+  assert.equal(overlap.reference.refKey, cloud.id);
+  assert.equal(actor('陆川', [local], '7-1').issue?.code, undefined);
+  assert.equal(actor('陆川', [local], '8-1').issue?.code, 'MISSING_ASSET');
+});
+
+test('来源副本判断：同图可合并，不同妆造与场次外不外推', () => {
+  const cloud = image('1-1！5-3陆川', 'character', 'cloud', 'cloud');
+  const local = image('1-1！6-1 7-1 陆川 · 补丁旧棉袄', 'character', 'local');
+  assert.equal(isSamePictureCopy(cloud, local, '1-1'), true);
+  assert.equal(isSamePictureCopy(cloud, local, '7-1'), false);
+  const otherLook = image('1-1 陆川 · 深蓝棉袄', 'character', 'other');
+  assert.equal(isSamePictureCopy(local, otherLook, '1-1'), false);
+  const sceneCloud = image('陆家破屋·外屋 · 破败雪日', 'scene');
+  const sceneLocal = image('1-2！2-1 4-2 陆家破屋·外屋 · 破败雪日', 'scene');
+  assert.equal(isSamePictureCopy(sceneCloud, sceneLocal, '4-2'), true);
 });
 
 test('限定图不进入通用人物记忆，范围外不能经旧记忆、手动历史或模糊匹配复活', () => {

@@ -57,6 +57,8 @@ export interface BuildPlanContext {
   modelPool: VideoModelSpec[];
   templates: PromptTemplateRegistry;
   tailFrames?: Map<string, TailFrameCacheEntry>;
+  /** Already scanned local assets (binding/extra/plate rebuilds must not re-hash the whole library). */
+  localAssets?: CatalogAsset[];
 }
 
 export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPlan> {
@@ -97,7 +99,7 @@ export async function buildProjectPlan(ctx: BuildPlanContext): Promise<ProjectPl
       );
     }
   }
-  const localAssets = await scanLocalAssets(workspaceRoot);
+  const localAssets = ctx.localAssets ?? (await scanLocalAssets(workspaceRoot));
   const cloudAssets = ctx.cloudAssets ?? [];
   const catalog: CatalogAsset[] = [...cloudAssets, ...localAssets];
 

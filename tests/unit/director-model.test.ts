@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clock, isBound, omittedSlots, scriptLines, suggestions } from '../../src/client/director-model.ts';
+import {
+  clock,
+  isBound,
+  omittedSlots,
+  pickerOptions,
+  scriptLines,
+  suggestions
+} from '../../src/client/director-model.ts';
 import type { ShotPlan, CatalogAsset, ResolvedReference } from '../../src/shared/types.ts';
 const shot = (id: string, source = '') =>
   ({ id, place: '小院外屋', source, references: [], issues: [] }) as unknown as ShotPlan;
@@ -66,4 +73,25 @@ test('审看对白保留原行，包括 VO、OS、标点和动作冒号', () => 
     s
   );
   assert.equal(lines[0]!.speaker, '');
+});
+
+test('换图候选合并云端/本地同一张图：保持当前绑定、默认云端，不同妆造仍可选', () => {
+  const item = (source: 'cloud' | 'local', refKey: string, label: string, state = '') =>
+    ({ kind: 'character', source, refKey, label, baseName: '小冬', state }) as CatalogAsset;
+  const cloud = item('cloud', 'c', '1-1！5-3小冬');
+  const local = item('local', 'l', '1-1！6-1 7-1 小冬 · 冬袄', '冬袄');
+  const other = item('local', 'o', '7-1 小冬 · 春衫', '春衫');
+  const options = [cloud, local, other];
+  assert.deepEqual(
+    pickerOptions(options, '', '1-1').map((a) => a.refKey),
+    ['c', 'o']
+  );
+  assert.deepEqual(
+    pickerOptions(options, 'l', '1-1').map((a) => a.refKey),
+    ['l', 'o']
+  );
+  assert.deepEqual(
+    pickerOptions(options, '', '7-1').map((a) => a.refKey),
+    ['c', 'l', 'o']
+  );
 });

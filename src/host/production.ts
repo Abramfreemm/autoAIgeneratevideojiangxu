@@ -265,6 +265,7 @@ export class ProductionService {
           options,
           selectedProject: stored.plan.selectedProject,
           cloudAssets: stored.plan.assetsCatalog.filter((a) => a.source === 'cloud'),
+          localAssets: stored.plan.assetsCatalog.filter((a) => a.source === 'local'),
           cloudSyncNotes: stored.plan.syncNotes,
           modelPool,
           templates: registry,

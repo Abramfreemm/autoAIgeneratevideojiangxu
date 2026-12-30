@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { STUDIO_CSS } from './styles.ts';
 import { THUMB_CSS, ThumbnailProvider } from './Thumbnails.tsx';
+import { thumbnailRevision } from './thumb-cache.ts';
 import { BOARD_CSS } from './ShotBrowser.tsx';
 import { DIRECTOR_CSS } from './director-styles.ts';
 import { LIBRARY_CSS } from './library-styles.ts';
@@ -168,7 +169,7 @@ export function StudioPanelView(model: StudioPanelModel & { view: StudioViewSnap
 
   return h(
     ThumbnailProvider,
-    { workspace: view.workspaceRoot, revision: plan?.revision ?? '', visible, call, lang },
+    { workspace: view.workspaceRoot, revision: thumbnailRevision(plan), visible, call, lang },
     h(
       'div',
       { className: `jx-root${globalPanel ? ' jx-main' : ''}${review ? ' jx-review' : ''}`, ref: panelRef },
